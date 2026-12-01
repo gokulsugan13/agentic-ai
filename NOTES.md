@@ -171,3 +171,15 @@ This file records the **Break it** experiments, measurements, and observations a
   2. **Non-deterministic step ordering**: In a free-roaming loop, running a refund 10 times can vary step order (risking drafting/sending customer notification before approval or executing side effects twice). (Motivates Challenge 11: Durable Workflows + Human-in-the-Loop.)
 
 ---
+
+## Challenge 11: Durable Workflows with a Human in the Loop (`tag: ch11`)
+- **Implementation**:
+  - `src/desk/workflows/refund_graph.py`: Explicit SQLite-checkpointed state graph (`DurableRefundWorkflow`) implementing prompt chaining (`classify -> compute_amount`), routing (`auto_approve <= ₹5,000 | human_approval | reject > ₹10,000`), parallelisation (`fraud_check` + `policy_check` concurrently), evaluator-optimiser (`notify_customer` draft/critique/revise max 2 rounds), idempotency keys (`workflow_side_effects`), per-step retries, transition timeline, plus Stretch `escalate_overdue` (>24h) and `replay_with_prompt`.
+  - `src/desk/workflows/web.py`: `ApprovalWebhookServer` (`POST /approve/<run_id>`) supporting `approve`, `reject`, and `edit` amount.
+  - `src/desk/cli.py`: Added `desk workflow {start, approve, timeline}`.
+- **Verification**:
+  - `unittest discover`: 49/49 tests passed (worker restart while `WAITING_APPROVAL` + web approval -> single idempotent refund execution; 10 consecutive runs produced identical 7-step ordering; `edit` amount path verified).
+- **Break it results**:
+  1. **Single-agent 500-order audit bottleneck**: Running a serial single-context audit across all 500 quarterly orders takes long wall-clock time, mixes unrelated pricing/policy/writing tasks in one window, and degrades findings quality on later orders (order 300 vs order 3). (Motivates Challenge 12: Multi-Agent Systems.)
+
+---

@@ -24,6 +24,7 @@ from desk.rag import (
 from desk.agent import run_agent_loop
 from desk.context import DEFAULT_MEMORY_DB, ContextEngineeredRunner, CustomerMemoryStore
 from desk.harness import HarnessRuntime
+from desk.workflows import DEFAULT_WORKFLOW_DB, DurableRefundWorkflow
 from desk.mcp import (
     FilesystemMCPServer,
     MCPMultiClient,
@@ -167,6 +168,25 @@ def build_parser() -> argparse.ArgumentParser:
     har_p.add_argument("--resume", metavar="SESSION_ID", help="Resume an interrupted session from JSONL log.")
     har_p.add_argument("--work-dir", type=Path, default=Path.cwd() / ".desk" / "harness")
     har_p.add_argument("--step-delay", type=float, default=0.0, help="Delay per step (seconds), useful for kill -9 tests.")
+
+    wf_p = sub.add_parser("workflow", help="Durable HITL refund workflow (Challenge 11).")
+    wf_sub = wf_p.add_subparsers(dest="wf_action", required=True)
+    wf_start = wf_sub.add_parser("start", help="Start a refund workflow run.")
+    wf_start.add_argument("order_id")
+    wf_start.add_argument("request_text")
+    wf_start.add_argument("--amount", type=float)
+    wf_start.add_argument("--workflow-db", type=Path, default=DEFAULT_WORKFLOW_DB)
+
+    wf_app = wf_sub.add_parser("approve", help="Resume a waiting refund workflow.")
+    wf_app.add_argument("run_id")
+    wf_app.add_argument("--decision", choices=["approve", "reject", "edit"], required=True)
+    wf_app.add_argument("--amount", type=float)
+    wf_app.add_argument("--approver", default="manager:cli")
+    wf_app.add_argument("--workflow-db", type=Path, default=DEFAULT_WORKFLOW_DB)
+
+    wf_tl = wf_sub.add_parser("timeline", help="Print timeline for a workflow run.")
+    wf_tl.add_argument("run_id")
+    wf_tl.add_argument("--workflow-db", type=Path, default=DEFAULT_WORKFLOW_DB)
     return parser
 
 
@@ -393,6 +413,27 @@ def handle_harness(args: argparse.Namespace) -> int:
     return 0 if res.status == "completed" else 1
 
 
+def handle_workflow(args: argparse.Namespace) -> int:
+    engine = DurableRefundWorkflow(workflow_db=args.workflow_db)
+    if args.wf_action == "start":
+        st = engine.start_refund(args.order_id, args.request_text, requested_amount=args.amount)
+        print(json.dumps(st.__dict__, indent=2))
+        return 0
+    if args.wf_action == "approve":
+        st = engine.resume_approval(
+            args.run_id,
+            decision=args.decision,
+            approver=args.approver,
+            edited_amount=args.amount,
+        )
+        print(json.dumps(st.__dict__, indent=2))
+        return 0
+    if args.wf_action == "timeline":
+        print(engine.format_timeline(args.run_id))
+        return 0
+    return 2
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -420,6 +461,8 @@ def main(argv: list[str] | None = None) -> int:
         return handle_context_demo(args)
     if args.command == "harness":
         return handle_harness(args)
+    if args.command == "workflow":
+        return handle_workflow(args)
     parser.print_help()
     return 2
 
