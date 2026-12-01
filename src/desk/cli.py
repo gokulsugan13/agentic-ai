@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
-
 from pathlib import Path
 
 from desk.chat import ChatSession, run_chat_loop
 from desk.config import DeskConfig
+from desk.extraction import batch_extract_emails, evaluate_extraction
 from desk.llm import LLMError, call_llm
 
 
@@ -57,6 +58,26 @@ def build_parser() -> argparse.ArgumentParser:
         default=Path.cwd() / "sessions",
         help="Directory for saved JSON chat sessions.",
     )
+
+    ext_p = sub.add_parser("extract", help="Batch-extract customer emails into structured OrderRequest JSONL.")
+    ext_p.add_argument("--emails-dir", type=Path, default=Path.cwd() / "data" / "emails")
+    ext_p.add_argument("--results", type=Path, default=Path.cwd() / "results.jsonl")
+    ext_p.add_argument("--needs-review", type=Path, default=Path.cwd() / "needs_review.jsonl")
+    ext_p.add_argument("--model", help="Override DESK_MODEL.")
+    ext_p.add_argument("--provider", help="Override DESK_PROVIDER.")
+
+    eval_ext_p = sub.add_parser(
+        "eval-extract",
+        help="Run batch extraction if needed and print field-level accuracy + SKU audit.",
+    )
+    eval_ext_p.add_argument("--emails-dir", type=Path, default=Path.cwd() / "data" / "emails")
+    eval_ext_p.add_argument("--results", type=Path, default=Path.cwd() / "results.jsonl")
+    eval_ext_p.add_argument("--needs-review", type=Path, default=Path.cwd() / "needs_review.jsonl")
+    eval_ext_p.add_argument("--ground-truth", type=Path, default=Path.cwd() / "data" / "emails_ground_truth.json")
+    eval_ext_p.add_argument("--catalog", type=Path, default=Path.cwd() / "data" / "catalog.csv")
+    eval_ext_p.add_argument("--model", help="Override DESK_MODEL.")
+    eval_ext_p.add_argument("--provider", help="Override DESK_PROVIDER.")
+    eval_ext_p.add_argument("--compare-models", nargs=2, metavar=("SMALL_MODEL", "LARGE_MODEL"))
     return parser
 
 
@@ -97,6 +118,45 @@ def handle_chat(args: argparse.Namespace) -> int:
     return run_chat_loop(session, temperature=args.temperature)
 
 
+def handle_extract(args: argparse.Namespace) -> int:
+    cfg = DeskConfig.from_env(provider=args.provider, model=args.model)
+    summary = batch_extract_emails(
+        args.emails_dir,
+        args.results,
+        args.needs_review,
+        config=cfg,
+    )
+    print(json.dumps(summary, indent=2))
+    return 0
+
+
+def handle_eval_extract(args: argparse.Namespace) -> int:
+    if args.compare_models:
+        rows = []
+        for idx, m_name in enumerate(args.compare_models):
+            cfg = DeskConfig.from_env(provider=args.provider, model=m_name)
+            res_path = args.results.with_name(f"results_{idx}.jsonl")
+            rev_path = args.needs_review.with_name(f"needs_review_{idx}.jsonl")
+            batch_sum = batch_extract_emails(args.emails_dir, res_path, rev_path, config=cfg)
+            ev = evaluate_extraction(res_path, args.ground_truth, args.catalog)
+            rows.append(
+                {
+                    "model": m_name,
+                    "overall_accuracy": ev["overall_field_accuracy"],
+                    "cost_per_email_usd": round(batch_sum["total_cost_usd"] / max(1, batch_sum["total_emails"]), 6),
+                    "field_accuracy": ev["field_accuracy"],
+                }
+            )
+        print(json.dumps({"model_comparison": rows}, indent=2))
+        return 0
+
+    cfg = DeskConfig.from_env(provider=args.provider, model=args.model)
+    batch_sum = batch_extract_emails(args.emails_dir, args.results, args.needs_review, config=cfg)
+    ev = evaluate_extraction(args.results, args.ground_truth, args.catalog)
+    print(json.dumps({"batch": batch_sum, "evaluation": ev}, indent=2))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -104,6 +164,10 @@ def main(argv: list[str] | None = None) -> int:
         return handle_ask(args)
     if args.command == "chat":
         return handle_chat(args)
+    if args.command == "extract":
+        return handle_extract(args)
+    if args.command == "eval-extract":
+        return handle_eval_extract(args)
     parser.print_help()
     return 2
 

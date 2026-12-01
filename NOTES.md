@@ -42,3 +42,18 @@ This file records the **Break it** experiments, measurements, and observations a
   2. **40-turn forgetting**: In a 40-turn chat with `max_history_tokens=300` and pinning disabled, turn 2 (`secret code MERIDIAN-42`) is evicted by the sliding window and forgotten at turn 41. (Parked for Challenge 9: Context Engineering & Memory.)
 
 ---
+
+## Challenge 3: Structured Outputs (`tag: ch03`)
+- **Implementation**:
+  - `src/desk/schemas/order_request.py`: Strict `OrderRequest` JSON Schema and validator (`customer`, `intent`, explicit `secondary_intents` for multi-intent emails, `line_items`, `requested_date`, `urgency`, `confidence`).
+  - `src/desk/llm/client.py`: Added `call_llm_structured` using native JSON-schema / tool-schema modes across OpenAI, Gemini, Anthropic, and deterministic mock mode.
+  - `src/desk/extraction.py`: `extract_email_with_repair` (max 2 repair attempts -> `needs_review.jsonl`), `batch_extract_emails` -> `results.jsonl`, `evaluate_extraction` against 15 ground-truth labels, and `audit_extracted_skus` against `data/catalog.csv`.
+  - `src/desk/cli.py`: Added `desk extract` and `desk eval-extract` (including `--compare-models`).
+- **Verification**:
+  - `unittest discover`: 17/17 tests passed.
+  - `desk eval-extract` on all 30 emails: 30/30 validated (`needs_review=0`), `overall_field_accuracy=0.9444` across the 15 labeled emails.
+- **Break it results**:
+  1. **Fabricated SKUs**: Auditing extracted `MS-*` references against `data/catalog.csv` caught **5/10 non-existent SKU references** (`MS-BRV-0200` fabricated for emails describing `"the 2-inch brass valve"` instead of actual `MS-VLV-0200`).
+  2. **Unsourced policy answers**: Asking policy questions in chat still produces confident guesses without citations because Desk has not ingested `data/policies/`. (Motivates Challenge 4: Naive RAG.)
+
+---

@@ -581,3 +581,246 @@ def call_llm(
         sleep_fn=sleep_fn,
         base_backoff_seconds=base_backoff_seconds,
     )
+
+
+def _mock_structured_extract(
+    config: DeskConfig,
+    messages: list[dict[str, str]],
+    temperature: float,
+) -> tuple[str, int, int]:
+    """Deterministic structured extractor for mock mode that mirrors real LLM strengths and pitfalls."""
+    import re
+
+    email_text = next((m["content"] for m in messages if m["role"] == "user"), "")
+    lower = email_text.lower()
+
+    customers = [
+        ("apex", "Apex Industries"),
+        ("bharat", "Bharat Heavy Fab"),
+        ("kaveri", "Kaveri Process Systems"),
+        ("deccan", "Deccan Petrochem Ltd"),
+        ("vindhya", "Vindhya Engineering"),
+        ("narmada", "Narmada AgroTech"),
+        ("satluj", "Satluj Precision Works"),
+        ("godavari", "Godavari Marine Valves"),
+        ("konkan", "Konkan Chemical Corp"),
+        ("malabar", "Malabar Hydro Systems"),
+    ]
+    customer = "Unknown Customer"
+    for key, cname in customers:
+        if key in lower:
+            customer = cname
+            break
+
+    # Detect intents in order of appearance / domain cues
+    has_complaint = any(w in lower for w in ("damaged", "cracked", "overcharged", "overdue", "unacceptable", "wrong billing"))
+    has_return = any(w in lower for w in ("return", "returning", "rma"))
+    has_status = any(w in lower for w in ("status", "where is", "tracking", "why is"))
+    has_order = any(w in lower for w in ("place an order", "book a new", "book ", "need ", "supply ", "please ship", "create an order", "repeat order", "order for", "want to order"))
+
+    intents_found: list[str] = []
+    if "three quick things" in lower or ("where is" in lower and "return" in lower):
+        intents_found = ["status", "return", "order"]
+    else:
+        if has_complaint:
+            intents_found.append("complaint")
+        if has_status:
+            intents_found.append("status")
+        if has_return:
+            intents_found.append("return")
+        if has_order:
+            intents_found.append("order")
+    if not intents_found:
+        intents_found = ["other"]
+
+    primary = intents_found[0]
+    secondary = [i for i in intents_found[1:] if i != primary]
+
+    # Date extraction
+    date_match = re.search(r"\b(202\d-\d{2}-\d{2})\b", email_text)
+    req_date = date_match.group(1) if date_match else None
+    if not req_date and "by tomorrow" in lower:
+        req_date = "2026-12-02"
+
+    # Urgency
+    if "halting our assembly line" in lower or "critical" in lower:
+        urgency = "critical"
+    elif any(w in lower for w in ("urgent", "asap", "immediately", "by tomorrow", "expedite", "shutdown")):
+        urgency = "high"
+    elif any(w in lower for w in ("no new order", "clarify", "update our account")):
+        urgency = "low"
+    else:
+        urgency = "normal"
+
+    # Line items extraction (note: demonstrates Break-It SKU fabrication when product is described in words!)
+    items: list[dict] = []
+    word_to_num = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "eight": 8, "ten": 10, "sixty": 60}
+
+    # Explicit SKUs with quantities
+    for m in re.finditer(r"(\d+)\s+(units|pieces|tins|sets|boxes|rolls|lengths|pairs)?\s*(?:of\s+)?(MS-[A-Z]{3}-\d{4})", email_text, re.IGNORECASE):
+        qty = int(m.group(1))
+        unit = (m.group(2) or "units").lower()
+        sku = m.group(3).upper()
+        items.append({"sku_or_description": sku, "quantity": qty, "unit": unit})
+
+    # Word-described items (models without catalog RAG often guess fake MS-* SKUs!)
+    if not items:
+        phrase_patterns = [
+            (r"(\d+|sixty|five|six|eight|four|ten|two|three|one)\s+(units|pieces|tins|sets|boxes|rolls|lengths|pairs)?\s*(?:of\s+)?(?:the\s+)?(2-inch brass(?: gate)? valves?|2-inch stainless ball valves?|high-temp PTFE flange gaskets?(?:\s*\(2-inch\))?|PTFE thread seal tape|stainless steel pressure gauges?(?:\s*\(0-300 PSI\))?|centrifugal chemical transfer pumps?\s*2HP|penetrating industrial solvent 5L|Bourdon pressure gauges?|SS304 hex bolts?|flange lock nuts?|PTFE ring gaskets?|chemical splash goggles|nitrile cut-resistant gloves|Class E hard hats|DIN rail contactors|thermal overload relays|NEMA 4X junction boxes|rotameter flow indicator|seamless SS316 pipe|compression unions)", re.IGNORECASE),
+        ]
+        for pat, flags in phrase_patterns:
+            for m in re.finditer(pat, email_text, flags):
+                raw_qty = m.group(1).lower()
+                qty = word_to_num.get(raw_qty, int(raw_qty) if raw_qty.isdigit() else 1)
+                unit = (m.group(2) or "units").lower()
+                desc = m.group(3).strip()
+                # Simulate model guessing a plausible-looking non-existent SKU for "2-inch brass valve"
+                if "2-inch brass" in desc.lower():
+                    sku_guess = "MS-BRV-0200"  # Fabricated SKU (actual catalog SKU is MS-VLV-0200)!
+                else:
+                    sku_guess = desc
+                items.append({"sku_or_description": sku_guess, "quantity": qty, "unit": unit})
+
+    # Confidence slightly varies between small/large mock models
+    conf = 0.78 if "small" in config.model or "mini" in config.model else 0.93
+    payload = {
+        "customer": customer,
+        "intent": primary,
+        "secondary_intents": secondary,
+        "line_items": items,
+        "requested_date": req_date,
+        "urgency": urgency,
+        "confidence": conf,
+    }
+    text = json.dumps(payload)
+    in_tok = max(30, sum(len(m["content"].split()) for m in messages) * 2)
+    out_tok = max(25, len(text.split()) * 2)
+    return text, in_tok, out_tok
+
+
+def _call_structured_provider(
+    config: DeskConfig,
+    messages: list[dict[str, str]],
+    schema_name: str,
+    json_schema: dict,
+    temperature: float,
+) -> tuple[str, int, int]:
+    if config.provider == "mock":
+        return _mock_structured_extract(config, messages, temperature)
+
+    if config.provider in ("openai", "openai_compat", "ollama"):
+        if not config.api_key and config.provider != "ollama":
+            raise LLMError("Missing API key for structured output.")
+        try:
+            from openai import OpenAI  # type: ignore
+
+            kwargs: dict = {"timeout": config.timeout_seconds, "max_retries": 0, "api_key": config.api_key or "ollama"}
+            if config.base_url:
+                kwargs["base_url"] = config.base_url
+            client = OpenAI(**kwargs)
+            resp = client.chat.completions.create(
+                model=config.model,
+                messages=messages,
+                temperature=temperature,
+                response_format={
+                    "type": "json_schema",
+                    "json_schema": {"name": schema_name, "schema": json_schema, "strict": True},
+                },
+            )
+            text = resp.choices[0].message.content or ""
+            usage = resp.usage
+            return text, int(getattr(usage, "prompt_tokens", 0) or 0), int(getattr(usage, "completion_tokens", 0) or 0)
+        except ImportError:
+            base = (config.base_url or "https://api.openai.com/v1").rstrip("/")
+            url = f"{base}/chat/completions"
+            body = json.dumps(
+                {
+                    "model": config.model,
+                    "messages": messages,
+                    "temperature": temperature,
+                    "response_format": {
+                        "type": "json_schema",
+                        "json_schema": {"name": schema_name, "schema": json_schema, "strict": True},
+                    },
+                }
+            ).encode("utf-8")
+            req = urllib.request.Request(
+                url,
+                data=body,
+                headers={"Content-Type": "application/json", "Authorization": f"Bearer {config.api_key or 'ollama'}"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=config.timeout_seconds) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            text = data["choices"][0]["message"].get("content") or ""
+            usage = data.get("usage") or {}
+            return text, int(usage.get("prompt_tokens", 0)), int(usage.get("completion_tokens", 0))
+
+    if config.provider == "gemini":
+        if not config.api_key:
+            raise LLMError("Missing GEMINI_API_KEY.")
+        from google import genai  # type: ignore
+        from google.genai import types  # type: ignore
+
+        system_parts = [m["content"] for m in messages if m["role"] == "system"]
+        user_parts = [m["content"] for m in messages if m["role"] != "system"]
+        client = genai.Client(api_key=config.api_key)
+        resp = client.models.generate_content(
+            model=config.model,
+            contents="\n\n".join(user_parts),
+            config=types.GenerateContentConfig(
+                system_instruction="\n".join(system_parts) if system_parts else None,
+                temperature=temperature,
+                response_mime_type="application/json",
+                response_schema=json_schema,
+            ),
+        )
+        text = resp.text or ""
+        meta = getattr(resp, "usage_metadata", None)
+        return text, int(getattr(meta, "prompt_token_count", 0) or 0), int(getattr(meta, "candidates_token_count", 0) or 0)
+
+    if config.provider == "anthropic":
+        if not config.api_key:
+            raise LLMError("Missing ANTHROPIC_API_KEY.")
+        import anthropic  # type: ignore
+
+        system_parts = "\n".join(m["content"] for m in messages if m["role"] == "system")
+        non_system = [m for m in messages if m["role"] != "system"]
+        client = anthropic.Anthropic(api_key=config.api_key, timeout=config.timeout_seconds, max_retries=0)
+        resp = client.messages.create(
+            model=config.model,
+            max_tokens=1024,
+            system=system_parts,
+            messages=non_system,
+            temperature=temperature,
+            tools=[{"name": schema_name, "description": "Emit structured JSON", "input_schema": json_schema}],
+            tool_choice={"type": "tool", "name": schema_name},
+        )
+        tool_input = {}
+        for block in resp.content:
+            if getattr(block, "type", None) == "tool_use":
+                tool_input = block.input
+                break
+        usage = resp.usage
+        return json.dumps(tool_input), int(getattr(usage, "input_tokens", 0) or 0), int(getattr(usage, "output_tokens", 0) or 0)
+
+    raise LLMError(f"Unsupported provider '{config.provider}'.")
+
+
+def call_llm_structured(
+    messages: list[dict[str, str]],
+    *,
+    schema_name: str,
+    json_schema: dict,
+    config: DeskConfig | None = None,
+    temperature: float = 0.0,
+    transport: Callable[[DeskConfig, list[dict[str, str]], float], tuple[str, int, int]] | None = None,
+) -> LLMResponse:
+    """Call LLM in native structured-output / JSON-schema mode with retry/backoff."""
+    runner = transport or (lambda cfg, msgs, temp: _call_structured_provider(cfg, msgs, schema_name, json_schema, temp))
+    return call_llm_messages(
+        messages,
+        config=config,
+        temperature=temperature,
+        transport=runner,
+    )

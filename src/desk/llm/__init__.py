@@ -7,6 +7,7 @@ from .client import (
     TimeoutLLMError,
     call_llm,
     call_llm_messages,
+    call_llm_structured,
     stream_llm_chat,
 )
 
@@ -17,5 +18,6 @@ __all__ = [
     "TimeoutLLMError",
     "call_llm",
     "call_llm_messages",
+    "call_llm_structured",
     "stream_llm_chat",
 ]
