@@ -106,3 +106,18 @@ This file records the **Break it** experiments, measurements, and observations a
   1. **Single-round ceiling on multi-step Apex task**: `desk tool-ask "For every Apex Industries order delayed more than 5 days..."` completed round 1 (`search_orders`) and hit `[Single-round limit reached]` when round 2 requested `check_stock` for the 5 discovered SKUs — proving the need for an autonomous multi-step loop. (Motivates Challenge 7.)
 
 ---
+
+## Challenge 7: The Agent Loop, From Scratch (`tag: ch07`)
+- **Implementation**:
+  - `src/desk/agent/loop.py`: Custom ReAct loop (~120 lines, zero frameworks) with stop conditions (`max_steps`, `token_budget`, `cost_budget_usd`, `timeout_seconds`, `max_identical_calls` repeated-call detector) and structured per-step trace (`AgentTraceStep`).
+  - `src/desk/tools/registry.py`: Added `draft_email(to, subject, body)` writing safely to `outbox/` without sending, plus Stretch `todo_list` planning tool.
+  - `src/desk/cli.py`: Added `desk agent "goal" --trace --with-todo`.
+- **Verification**:
+  - `unittest discover`: 33/33 tests passed.
+  - Apex task completed end-to-end in 5 steps (5,299 tokens), drafting the Clause 4.2 apology email to `outbox/` covering `MS-10101`, `MS-10202`, `MS-10304`.
+  - Impossible task stopped on `max_steps=3` and reported progress.
+  - Stretch `todo_list` added +1 planning step (`6` vs `5` steps) while making the execution plan explicit upfront.
+- **Break it results**:
+  1. **Hard-wired tools / $N \times M$ integration problem**: Tools live directly inside `ToolRegistry`; exposing them to an IDE assistant or adding 3rd-party APIs (carrier tracking, Slack, GitHub) requires bespoke adapter code per agent × system (`5 agents × 10 systems = 50` custom integrations). (Motivates Challenge 8: MCP.)
+
+---

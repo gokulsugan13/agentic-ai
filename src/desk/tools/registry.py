@@ -74,6 +74,8 @@ def validate_tool_args(schema: dict[str, Any], args: Any) -> list[str]:
             errors.append(f"Parameter '{key}' must be integer.")
         elif expected_type == "object" and not isinstance(val, dict):
             errors.append(f"Parameter '{key}' must be object.")
+        elif expected_type == "array" and not isinstance(val, list):
+            errors.append(f"Parameter '{key}' must be array.")
     return errors
 
 
@@ -87,16 +89,25 @@ class ToolRegistry:
         catalog_csv: Path = DEFAULT_CATALOG_CSV,
         policies_dir: Path = DEFAULT_POLICIES_DIR,
         rag_db: Path = DEFAULT_ADVANCED_DB,
+        outbox_dir: Path | None = None,
+        include_write_tools: bool = False,
+        include_todo: bool = False,
         config: DeskConfig | None = None,
     ) -> None:
         self.orders_db = orders_db
         self.catalog_csv = catalog_csv
         self.policies_dir = policies_dir
         self.rag_db = rag_db
+        self.outbox_dir = outbox_dir or (ROOT / "outbox")
         self.config = config or DeskConfig.from_env()
         self.tools: dict[str, ToolSpec] = {}
         self.call_log: list[ToolCallRecord] = []
+        self.todo_items: list[str] = []
         self._register_default_tools()
+        if include_write_tools:
+            self.register_write_tools()
+        if include_todo:
+            self.register_todo_tool()
 
     def register(self, spec: ToolSpec) -> None:
         self.tools[spec.name] = spec
@@ -404,3 +415,60 @@ class ToolRegistry:
                 for h in hits
             ],
         }
+
+    def register_write_tools(self) -> None:
+        self.register(
+            ToolSpec(
+                name="draft_email",
+                description=(
+                    "Save a customer email draft into the local outbox/ folder without sending anything. "
+                    "Use this after verifying order details, inventory, and policy clauses."
+                ),
+                parameters={
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["to", "subject", "body"],
+                    "properties": {
+                        "to": {"type": "string", "description": "Recipient email address."},
+                        "subject": {"type": "string", "description": "Email subject line."},
+                        "body": {"type": "string", "description": "Full email body text."},
+                    },
+                },
+                handler=self._handle_draft_email,
+                read_only=False,
+            )
+        )
+
+    def register_todo_tool(self) -> None:
+        self.register(
+            ToolSpec(
+                name="todo_list",
+                description="Write or update a structured step-by-step plan before executing multi-step tasks.",
+                parameters={
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["items"],
+                    "properties": {
+                        "items": {"type": "array", "items": {"type": "string"}, "description": "Ordered plan steps."}
+                    },
+                },
+                handler=self._handle_todo_list,
+                read_only=True,
+            )
+        )
+
+    def _handle_draft_email(self, args: dict[str, Any]) -> dict[str, Any]:
+        self.outbox_dir.mkdir(parents=True, exist_ok=True)
+        slug = "".join(c if c.isalnum() else "_" for c in args["subject"].lower())[:40].strip("_") or "draft"
+        ts = int(time.time() * 1000)
+        path = self.outbox_dir / f"{ts}_{slug}.md"
+        content = f"To: {args['to']}\nSubject: {args['subject']}\n\n{args['body']}\n"
+        path.write_text(content, encoding="utf-8")
+        return {"ok": True, "path": str(path), "bytes": len(content.encode("utf-8")), "sent": False}
+
+    def _handle_todo_list(self, args: dict[str, Any]) -> dict[str, Any]:
+        items = args.get("items") or []
+        if not isinstance(items, list):
+            return {"ok": False, "error": "items must be a list of strings."}
+        self.todo_items = [str(x) for x in items]
+        return {"ok": True, "count": len(self.todo_items), "items": self.todo_items}

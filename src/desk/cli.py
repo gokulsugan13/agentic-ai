@@ -21,6 +21,7 @@ from desk.rag import (
     ingest_policies,
     run_rag_ablation,
 )
+from desk.agent import run_agent_loop
 from desk.tool_runner import run_single_tool_round
 from desk.tools import ToolRegistry
 
@@ -119,6 +120,18 @@ def build_parser() -> argparse.ArgumentParser:
     tool_p.add_argument("--model", help="Override DESK_MODEL.")
     tool_p.add_argument("--provider", help="Override DESK_PROVIDER.")
     tool_p.add_argument("--debug", action="store_true", help="Print tool call log.")
+
+    ag_p = sub.add_parser("agent", help="Run the multi-step ReAct agent loop from scratch (Challenge 7).")
+    ag_p.add_argument("goal", help="Multi-step task goal for Desk.")
+    ag_p.add_argument("--model", help="Override DESK_MODEL.")
+    ag_p.add_argument("--provider", help="Override DESK_PROVIDER.")
+    ag_p.add_argument("--max-steps", type=int, default=12)
+    ag_p.add_argument("--token-budget", type=int, default=30000)
+    ag_p.add_argument("--cost-budget", type=float, default=1.0)
+    ag_p.add_argument("--timeout", type=float, default=60.0)
+    ag_p.add_argument("--with-todo", action="store_true", help="Include todo_list planning tool (Stretch).")
+    ag_p.add_argument("--outbox-dir", type=Path, default=Path.cwd() / "outbox")
+    ag_p.add_argument("--trace", action="store_true", help="Print readable step-by-step trace.")
     return parser
 
 
@@ -262,6 +275,30 @@ def handle_tool_ask(args: argparse.Namespace) -> int:
     return 0
 
 
+def handle_agent(args: argparse.Namespace) -> int:
+    cfg = DeskConfig.from_env(provider=args.provider, model=args.model)
+    registry = ToolRegistry(
+        outbox_dir=args.outbox_dir,
+        include_write_tools=True,
+        include_todo=args.with_todo,
+        config=cfg,
+    )
+    res = run_agent_loop(
+        args.goal,
+        registry,
+        config=cfg,
+        max_steps=args.max_steps,
+        token_budget=args.token_budget,
+        cost_budget_usd=args.cost_budget,
+        timeout_seconds=args.timeout,
+    )
+    if args.trace:
+        print(res.format_trace())
+        print()
+    print(res.answer)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -279,6 +316,8 @@ def main(argv: list[str] | None = None) -> int:
         return handle_eval_extract(args)
     if args.command == "tool-ask":
         return handle_tool_ask(args)
+    if args.command == "agent":
+        return handle_agent(args)
     parser.print_help()
     return 2
 
