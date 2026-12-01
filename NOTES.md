@@ -57,3 +57,19 @@ This file records the **Break it** experiments, measurements, and observations a
   2. **Unsourced policy answers**: Asking policy questions in chat still produces confident guesses without citations because Desk has not ingested `data/policies/`. (Motivates Challenge 4: Naive RAG.)
 
 ---
+
+## Challenge 4: Naive RAG (`tag: ch04`)
+- **Implementation**:
+  - `src/desk/rag/embedder.py`: Dense embedding abstraction (live OpenAI embeddings or deterministic local semantic-projection embeddings).
+  - `src/desk/rag/naive.py`: Fixed-size chunking (`chunk_fixed`, default 120 words / 20 overlap), idempotent SQLite vector store (`NaiveRAGStore` in `.desk/naive_vectors.db`), top-4 retrieval, strict citation prompt (`[filename#chunk]`) and `"not in the documents"` fallback.
+  - `src/desk/cli.py`: Added `desk ingest` and RAG-backed `desk ask` with `--debug`, `--rag`, `--no-rag`.
+- **Verification**:
+  - `unittest discover`: 21/21 tests passed.
+  - Re-running `desk ingest` kept chunk count fixed at `19` across `12` policy files (zero duplicates).
+- **Break it results**:
+  1. **Exact SKU miss**: `desk ask "MS-VLV-0200" --debug` scored `0.0000` and returned `"not in the documents"` because pure semantic dense search missed the exact hyphenated SKU code.
+  2. **Table splitting**: `[04_shipping_and_sla.md#1]` started mid-table (`(Full ADR) | | Safexpress ...`), losing table headers.
+  3. **Contradictory docs**: Querying opened-item returns retrieved both `02_returns_policy_2026_amendment.md#0` (0.4539) and the superseded `01_returns_policy_2025.md#0` (0.2978) without effective-date awareness.
+  4. **Vague follow-up**: `"what about for bulk?"` returned `"not in the documents"` without query rewriting.
+
+---

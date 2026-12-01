@@ -11,6 +11,7 @@ from desk.chat import ChatSession, run_chat_loop
 from desk.config import DeskConfig
 from desk.extraction import batch_extract_emails, evaluate_extraction
 from desk.llm import LLMError, call_llm
+from desk.rag import DEFAULT_VECTOR_DB, answer_with_naive_rag, ingest_policies
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -35,6 +36,17 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["429", "timeout"],
         help="Force a simulated retryable failure to test retry/backoff.",
     )
+    ask_p.add_argument("--rag", action="store_true", help="Force Naive RAG lookup against vector DB.")
+    ask_p.add_argument("--no-rag", action="store_true", help="Disable automatic Naive RAG even if vector DB exists.")
+    ask_p.add_argument("--debug", action="store_true", help="Print retrieved chunks and similarity scores.")
+    ask_p.add_argument("--vector-db", type=Path, default=DEFAULT_VECTOR_DB)
+
+    ing_p = sub.add_parser("ingest", help="Ingest markdown policy documents into the Naive RAG vector DB.")
+    ing_p.add_argument("--policies-dir", type=Path, default=Path.cwd() / "data" / "policies")
+    ing_p.add_argument("--vector-db", type=Path, default=DEFAULT_VECTOR_DB)
+    ing_p.add_argument("--chunk-size", type=int, default=120)
+    ing_p.add_argument("--overlap", type=int, default=20)
+    ing_p.add_argument("--provider", help="Override DESK_PROVIDER for embeddings.")
 
     chat_p = sub.add_parser("chat", help="Start an interactive streaming conversation with Desk.")
     chat_p.add_argument("--model", help="Override DESK_MODEL.")
@@ -83,13 +95,23 @@ def build_parser() -> argparse.ArgumentParser:
 
 def handle_ask(args: argparse.Namespace) -> int:
     cfg = DeskConfig.from_env(provider=args.provider, model=args.model)
+    use_rag = (not args.no_rag) and (not args.simulate_error) and (args.rag or args.vector_db.is_file())
     try:
-        resp = call_llm(
-            args.question,
-            config=cfg,
-            temperature=args.temperature,
-            simulate_error=args.simulate_error,
-        )
+        if use_rag:
+            rag_res = answer_with_naive_rag(args.question, db_path=args.vector_db, config=cfg)
+            if args.debug:
+                print("--- Retrieved Chunks ---")
+                for sc in rag_res.retrieved:
+                    print(f"[{sc.chunk.chunk_id}] score={sc.score:.4f} :: {sc.chunk.text[:140]}...")
+                print("------------------------")
+            resp = rag_res.response
+        else:
+            resp = call_llm(
+                args.question,
+                config=cfg,
+                temperature=args.temperature,
+                simulate_error=args.simulate_error,
+            )
     except LLMError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
@@ -97,6 +119,19 @@ def handle_ask(args: argparse.Namespace) -> int:
     print(resp.text)
     print()
     print(resp.format_footer())
+    return 0
+
+
+def handle_ingest(args: argparse.Namespace) -> int:
+    cfg = DeskConfig.from_env(provider=args.provider)
+    summary = ingest_policies(
+        args.policies_dir,
+        db_path=args.vector_db,
+        chunk_size=args.chunk_size,
+        overlap=args.overlap,
+        config=cfg,
+    )
+    print(json.dumps(summary, indent=2))
     return 0
 
 
@@ -162,6 +197,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "ask":
         return handle_ask(args)
+    if args.command == "ingest":
+        return handle_ingest(args)
     if args.command == "chat":
         return handle_chat(args)
     if args.command == "extract":
