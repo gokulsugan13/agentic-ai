@@ -22,6 +22,14 @@ from desk.rag import (
     run_rag_ablation,
 )
 from desk.agent import run_agent_loop
+from desk.mcp import (
+    FilesystemMCPServer,
+    MCPMultiClient,
+    MeridianOpsMCPServer,
+    StatelessMCPHTTPServer,
+    run_mcp_agent,
+    serve_stdio,
+)
 from desk.tool_runner import run_single_tool_round
 from desk.tools import ToolRegistry
 
@@ -132,6 +140,20 @@ def build_parser() -> argparse.ArgumentParser:
     ag_p.add_argument("--with-todo", action="store_true", help="Include todo_list planning tool (Stretch).")
     ag_p.add_argument("--outbox-dir", type=Path, default=Path.cwd() / "outbox")
     ag_p.add_argument("--trace", action="store_true", help="Print readable step-by-step trace.")
+
+    mcp_srv = sub.add_parser("mcp-server", help="Start an MCP server (stdio or stateless HTTP 2026-07-28).")
+    mcp_srv.add_argument("--server", choices=["meridian-ops", "filesystem"], default="meridian-ops")
+    mcp_srv.add_argument("--transport", choices=["stdio", "http"], default="stdio")
+    mcp_srv.add_argument("--host", default="127.0.0.1")
+    mcp_srv.add_argument("--port", type=int, default=8765)
+    mcp_srv.add_argument("--fs-root", type=Path, default=Path.cwd() / "data")
+
+    mcp_ag = sub.add_parser("mcp-agent", help="Run Desk agent discovering tools solely from MCP servers.")
+    mcp_ag.add_argument("goal", help="Goal for MCP agent.")
+    mcp_ag.add_argument("--config", type=Path, default=Path.cwd() / "mcp_servers.example.json")
+    mcp_ag.add_argument("--model", help="Override DESK_MODEL.")
+    mcp_ag.add_argument("--provider", help="Override DESK_PROVIDER.")
+    mcp_ag.add_argument("--trace", action="store_true")
     return parser
 
 
@@ -299,6 +321,37 @@ def handle_agent(args: argparse.Namespace) -> int:
     return 0
 
 
+def handle_mcp_server(args: argparse.Namespace) -> int:
+    srv = MeridianOpsMCPServer() if args.server == "meridian-ops" else FilesystemMCPServer(args.fs_root)
+    if args.transport == "stdio":
+        serve_stdio(srv)
+        return 0
+    if not isinstance(srv, MeridianOpsMCPServer):
+        print("HTTP transport currently wraps meridian-ops.", file=sys.stderr)
+        return 2
+    http_srv = StatelessMCPHTTPServer(srv, host=args.host, port=args.port)
+    print(f"Serving meridian-ops MCP (stateless {http_srv.url}) — Ctrl+C to stop", flush=True)
+    try:
+        http_srv._httpd.serve_forever()
+    except KeyboardInterrupt:
+        http_srv.stop()
+    return 0
+
+
+def handle_mcp_agent(args: argparse.Namespace) -> int:
+    cfg = DeskConfig.from_env(provider=args.provider, model=args.model)
+    client = MCPMultiClient.from_config_file(args.config)
+    try:
+        res = run_mcp_agent(args.goal, client, config=cfg)
+    finally:
+        client.close()
+    if args.trace:
+        print(res.format_trace())
+        print()
+    print(res.answer)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -318,6 +371,10 @@ def main(argv: list[str] | None = None) -> int:
         return handle_tool_ask(args)
     if args.command == "agent":
         return handle_agent(args)
+    if args.command == "mcp-server":
+        return handle_mcp_server(args)
+    if args.command == "mcp-agent":
+        return handle_mcp_agent(args)
     parser.print_help()
     return 2
 

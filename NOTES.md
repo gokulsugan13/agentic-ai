@@ -121,3 +121,18 @@ This file records the **Break it** experiments, measurements, and observations a
   1. **Hard-wired tools / $N \times M$ integration problem**: Tools live directly inside `ToolRegistry`; exposing them to an IDE assistant or adding 3rd-party APIs (carrier tracking, Slack, GitHub) requires bespoke adapter code per agent × system (`5 agents × 10 systems = 50` custom integrations). (Motivates Challenge 8: MCP.)
 
 ---
+
+## Challenge 8: MCP (`tag: ch08`)
+- **Implementation**:
+  - `src/desk/mcp/server.py`: `MeridianOpsMCPServer` exposing tools (`annotations` + `structuredContent` Stretch), 12 `policy://` resources, and `delay-apology` prompt over both `stdio` and stateless Streamable HTTP (`MCP-Protocol-Version: 2026-07-28`) with Bearer `read`/`write` scope enforcement; plus 3rd-party-style `FilesystemMCPServer`.
+  - `src/desk/mcp/client.py`: Config-driven `MCPMultiClient` + `run_mcp_agent` with **zero hard-coded business tools** (no imports from `desk.tools`).
+  - `mcp_servers.example.json` & `desk mcp-server` / `desk mcp-agent` CLI commands.
+- **Verification**:
+  - `unittest discover`: 37/37 tests passed (stdio subprocess, HTTP 401/403 scope checks, round-robin twin HTTP servers, multi-server discovery with `meridian-ops` + `filesystem`).
+  - `desk mcp-agent` completed the Apex task via stdio MCP servers in 5 steps (5,499 tokens).
+- **Break it results**:
+  1. **50+ tool upfront bloat**: Connecting 5 MCP servers (~54 tool schemas) burns >2,000 schema tokens on every turn before the user types anything.
+  2. **30-step JSON bloat**: Raw JSON tool results accumulate across long trajectories, crowding out early instructions.
+  3. **Restart amnesia**: Restarting the process loses all memory of yesterday's customer preferences. (Motivates Challenge 9: Context Engineering & Memory.)
+
+---

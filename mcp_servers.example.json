@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "meridian-ops": {
+      "transport": "stdio",
+      "command": [".venv/bin/desk", "mcp-server", "--transport", "stdio"]
+    },
+    "filesystem": {
+      "transport": "stdio",
+      "command": [".venv/bin/desk", "mcp-server", "--server", "filesystem", "--transport", "stdio"]
+    }
+  }
+}
