@@ -73,3 +73,22 @@ This file records the **Break it** experiments, measurements, and observations a
   4. **Vague follow-up**: `"what about for bulk?"` returned `"not in the documents"` without query rewriting.
 
 ---
+
+## Challenge 5: Advanced RAG, Measured (`tag: ch05`)
+- **Implementation**:
+  - `data/rag_golden_set.json`: 40-question golden set covering all 12 policies, tables, exact SKUs, contradictory dates, and conversational follow-ups.
+  - `src/desk/rag/advanced.py`: Structure-aware Markdown chunking (`chunk_structure_aware` keeping tables whole + `[Document | DocID | Section | Effective Date]` headers), Okapi `BM25Index`, `reciprocal_rank_fusion`, `rerank_chunks` (20 -> 5), `rewrite_query`, `apply_effective_date_preference`, and Stretch `--include-catalog` indexing.
+  - `src/desk/rag/eval_rag.py` & `desk eval-rag`: Automated 5-step ablation study computing `Recall@5`, `MRR`, and `Faithfulness`.
+- **Verification (`desk eval-rag`)**:
+  - `1. Naive Baseline (fixed + dense)`: Recall@5 `0.9000`, MRR `0.8438`, Faithfulness `0.5250`
+  - `2. + Structure-aware chunking`: Recall@5 `0.9500`, MRR `0.8592`, Faithfulness `0.7500`
+  - `3. + Hybrid (BM25 + Dense RRF)`: Recall@5 `1.0000`, MRR `0.8833`, Faithfulness `0.7750`
+  - `4. + Reranking (20 -> 5)`: Recall@5 `1.0000`, MRR `0.9271`, Faithfulness `0.8000`
+  - `5. + Query rewrite + Effective-date filter`: Recall@5 `1.0000`, MRR `0.9708`, Faithfulness `0.8250`
+  - `unittest discover`: 24/24 tests passed.
+- **Break it results**:
+  1. **Live database gap**: `"Where is order MS-10422 right now?"` only quotes static policy text because RAG has no live SQLite `orders.db` access.
+  2. **Arithmetic gap**: `"What is a 12% bulk discount on 340 units at ₹1,875 each?"` quotes the discount formula without computing (`340 * 1875 * 0.88 = ₹5,61,000`, discount `₹76,500`).
+  3. **Read-only limitation**: `"Cancel that order."` cannot act on any system. (Motivates Challenge 6: Tool Calling.)
+
+---

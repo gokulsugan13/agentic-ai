@@ -11,7 +11,16 @@ from desk.chat import ChatSession, run_chat_loop
 from desk.config import DeskConfig
 from desk.extraction import batch_extract_emails, evaluate_extraction
 from desk.llm import LLMError, call_llm
-from desk.rag import DEFAULT_VECTOR_DB, answer_with_naive_rag, ingest_policies
+from desk.rag import (
+    DEFAULT_ADVANCED_DB,
+    DEFAULT_VECTOR_DB,
+    AdvancedRAGStore,
+    answer_with_advanced_rag,
+    answer_with_naive_rag,
+    format_ablation_markdown,
+    ingest_policies,
+    run_rag_ablation,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -37,16 +46,28 @@ def build_parser() -> argparse.ArgumentParser:
         help="Force a simulated retryable failure to test retry/backoff.",
     )
     ask_p.add_argument("--rag", action="store_true", help="Force Naive RAG lookup against vector DB.")
+    ask_p.add_argument("--advanced", action="store_true", help="Use Advanced Hybrid+Rerank RAG.")
     ask_p.add_argument("--no-rag", action="store_true", help="Disable automatic Naive RAG even if vector DB exists.")
     ask_p.add_argument("--debug", action="store_true", help="Print retrieved chunks and similarity scores.")
     ask_p.add_argument("--vector-db", type=Path, default=DEFAULT_VECTOR_DB)
+    ask_p.add_argument("--advanced-db", type=Path, default=DEFAULT_ADVANCED_DB)
 
-    ing_p = sub.add_parser("ingest", help="Ingest markdown policy documents into the Naive RAG vector DB.")
+    ing_p = sub.add_parser("ingest", help="Ingest markdown policy documents into the RAG vector DB.")
     ing_p.add_argument("--policies-dir", type=Path, default=Path.cwd() / "data" / "policies")
     ing_p.add_argument("--vector-db", type=Path, default=DEFAULT_VECTOR_DB)
+    ing_p.add_argument("--advanced", action="store_true", help="Use structure-aware Advanced RAG store.")
+    ing_p.add_argument("--advanced-db", type=Path, default=DEFAULT_ADVANCED_DB)
+    ing_p.add_argument("--include-catalog", action="store_true", help="Also index catalog.csv (Stretch).")
+    ing_p.add_argument("--catalog", type=Path, default=Path.cwd() / "data" / "catalog.csv")
     ing_p.add_argument("--chunk-size", type=int, default=120)
     ing_p.add_argument("--overlap", type=int, default=20)
     ing_p.add_argument("--provider", help="Override DESK_PROVIDER for embeddings.")
+
+    eval_rag_p = sub.add_parser("eval-rag", help="Run 40-question RAG ablation study and print metrics.")
+    eval_rag_p.add_argument("--golden-set", type=Path, default=Path.cwd() / "data" / "rag_golden_set.json")
+    eval_rag_p.add_argument("--policies-dir", type=Path, default=Path.cwd() / "data" / "policies")
+    eval_rag_p.add_argument("--provider", help="Override DESK_PROVIDER.")
+    eval_rag_p.add_argument("--json", action="store_true", help="Output JSON instead of markdown table.")
 
     chat_p = sub.add_parser("chat", help="Start an interactive streaming conversation with Desk.")
     chat_p.add_argument("--model", help="Override DESK_MODEL.")
@@ -95,9 +116,18 @@ def build_parser() -> argparse.ArgumentParser:
 
 def handle_ask(args: argparse.Namespace) -> int:
     cfg = DeskConfig.from_env(provider=args.provider, model=args.model)
+    use_adv = (not args.no_rag) and (not args.simulate_error) and (args.advanced or (not args.rag and args.advanced_db.is_file()))
     use_rag = (not args.no_rag) and (not args.simulate_error) and (args.rag or args.vector_db.is_file())
     try:
-        if use_rag:
+        if use_adv:
+            rag_res = answer_with_advanced_rag(args.question, db_path=args.advanced_db, config=cfg)
+            if args.debug:
+                print("--- Retrieved Chunks (Advanced) ---")
+                for sc in rag_res.retrieved:
+                    print(f"[{sc.chunk.chunk_id}] score={sc.score:.4f} :: {sc.chunk.text[:140]}...")
+                print("-----------------------------------")
+            resp = rag_res.response
+        elif use_rag:
             rag_res = answer_with_naive_rag(args.question, db_path=args.vector_db, config=cfg)
             if args.debug:
                 print("--- Retrieved Chunks ---")
@@ -124,6 +154,15 @@ def handle_ask(args: argparse.Namespace) -> int:
 
 def handle_ingest(args: argparse.Namespace) -> int:
     cfg = DeskConfig.from_env(provider=args.provider)
+    if args.advanced:
+        store = AdvancedRAGStore(db_path=args.advanced_db)
+        summary = store.ingest(
+            args.policies_dir,
+            catalog_path=args.catalog if args.include_catalog else None,
+            config=cfg,
+        )
+        print(json.dumps(summary, indent=2))
+        return 0
     summary = ingest_policies(
         args.policies_dir,
         db_path=args.vector_db,
@@ -132,6 +171,16 @@ def handle_ingest(args: argparse.Namespace) -> int:
         config=cfg,
     )
     print(json.dumps(summary, indent=2))
+    return 0
+
+
+def handle_eval_rag(args: argparse.Namespace) -> int:
+    cfg = DeskConfig.from_env(provider=args.provider)
+    report = run_rag_ablation(args.golden_set, args.policies_dir, config=cfg)
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print(format_ablation_markdown(report))
     return 0
 
 
@@ -199,6 +248,8 @@ def main(argv: list[str] | None = None) -> int:
         return handle_ask(args)
     if args.command == "ingest":
         return handle_ingest(args)
+    if args.command == "eval-rag":
+        return handle_eval_rag(args)
     if args.command == "chat":
         return handle_chat(args)
     if args.command == "extract":
