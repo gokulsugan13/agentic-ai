@@ -24,6 +24,7 @@ from desk.rag import (
 from desk.agent import run_agent_loop
 from desk.context import DEFAULT_MEMORY_DB, ContextEngineeredRunner, CustomerMemoryStore
 from desk.harness import HarnessRuntime
+from desk.multiagent import AuditOrchestrator
 from desk.workflows import DEFAULT_WORKFLOW_DB, DurableRefundWorkflow
 from desk.mcp import (
     FilesystemMCPServer,
@@ -187,6 +188,11 @@ def build_parser() -> argparse.ArgumentParser:
     wf_tl = wf_sub.add_parser("timeline", help="Print timeline for a workflow run.")
     wf_tl.add_argument("run_id")
     wf_tl.add_argument("--workflow-db", type=Path, default=DEFAULT_WORKFLOW_DB)
+
+    aud_p = sub.add_parser("audit", help="Run parallel multi-agent + A2A quarterly audit on 500 orders (Challenge 12).")
+    aud_p.add_argument("--concurrency", type=int, default=4)
+    aud_p.add_argument("--batch-size", type=int, default=50)
+    aud_p.add_argument("--no-baseline", action="store_true")
     return parser
 
 
@@ -434,6 +440,15 @@ def handle_workflow(args: argparse.Namespace) -> int:
     return 2
 
 
+def handle_audit(args: argparse.Namespace) -> int:
+    orch = AuditOrchestrator(max_concurrency=args.concurrency, batch_size=args.batch_size)
+    res = orch.run_quarterly_audit(include_baseline=not args.no_baseline)
+    compact = {k: v for k, v in res.items() if k != "pricing_findings"}
+    compact["sample_mismatches"] = res["pricing_findings"][:3]
+    print(json.dumps(compact, indent=2))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -463,6 +478,8 @@ def main(argv: list[str] | None = None) -> int:
         return handle_harness(args)
     if args.command == "workflow":
         return handle_workflow(args)
+    if args.command == "audit":
+        return handle_audit(args)
     parser.print_help()
     return 2
 

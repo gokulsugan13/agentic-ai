@@ -183,3 +183,18 @@ This file records the **Break it** experiments, measurements, and observations a
   1. **Single-agent 500-order audit bottleneck**: Running a serial single-context audit across all 500 quarterly orders takes long wall-clock time, mixes unrelated pricing/policy/writing tasks in one window, and degrades findings quality on later orders (order 300 vs order 3). (Motivates Challenge 12: Multi-Agent Systems.)
 
 ---
+
+## Challenge 12: Multi-Agent Systems (`tag: ch12`)
+- **Implementation**:
+  - `src/desk/multiagent/a2a.py`: `PricingAuditorA2AService` exposing `GET /.well-known/agent.json` agent card and `POST /a2a/tasks` (`audit_pricing_batch`), plus `A2AClient`.
+  - `src/desk/multiagent/orchestrator.py`: `AuditOrchestrator` splitting 500 orders into 10 blackboard batches, running A2A `pricing_auditor` + `policy_auditor` concurrently (`max_concurrency=4`), retrying failed batches / surfacing partial failures, running independent `verifier` + `summariser` subagents, and Stretch `TriageHandoffRouter`.
+  - `src/desk/cli.py`: Added `desk audit`.
+- **Verification (`desk audit`)**:
+  - `unittest discover`: 52/52 tests passed.
+  - Found **10/10** planted pricing mismatches (`verifier`: 5/5 sampled verified, 0 false positives).
+  - Wall-clock: `153.3 ms` multi-agent vs `267.83 ms` single-agent baseline.
+  - Honest token-cost multiple: **3.87x** (`35,773` multi-agent tokens vs `9,235` single-agent tokens).
+- **Break it results**:
+  1. **Blind prompt sensitivity & failure opacity**: Without OpenTelemetry traces and a regression eval suite, tweaking an orchestrator/subagent prompt gives no objective before/after pass rate, no visibility into which subagent failed at which step, and no per-span token breakdown. (Motivates Challenge 13: Evals & Observability.)
+
+---
