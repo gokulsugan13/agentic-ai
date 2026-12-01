@@ -1,0 +1,292 @@
+"""Raw LLM call implementation with retry + exponential backoff (Challenge 1).
+
+Uses raw model-provider SDKs (openai, google-genai, anthropic) when available,
+with direct HTTP fallback for OpenAI-compatible endpoints and a deterministic
+mock transport for offline testing.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from typing import Callable
+
+from desk.config import DEFAULT_SYSTEM_PROMPT, DeskConfig, estimate_cost_usd
+
+
+class LLMError(RuntimeError):
+    """Base error for unrecoverable LLM request failures."""
+
+
+class RateLimitError(LLMError):
+    """Raised on HTTP 429 / rate-limit responses."""
+
+
+class TimeoutLLMError(LLMError):
+    """Raised when an LLM request times out."""
+
+
+@dataclass(frozen=True)
+class LLMResponse:
+    text: str
+    model: str
+    input_tokens: int
+    output_tokens: int
+    latency_ms: float
+    estimated_cost_usd: float
+
+    def format_footer(self) -> str:
+        return (
+            f"[model={self.model} | input_tokens={self.input_tokens} | "
+            f"output_tokens={self.output_tokens} | latency={self.latency_ms:.0f}ms | "
+            f"estimated_cost=${self.estimated_cost_usd:.6f}]"
+        )
+
+
+def _is_retryable(exc: Exception) -> bool:
+    if isinstance(exc, (RateLimitError, TimeoutLLMError, TimeoutError)):
+        return True
+    name = type(exc).__name__.lower()
+    msg = str(exc).lower()
+    return any(
+        token in name or token in msg
+        for token in ("ratelimit", "rate_limit", "429", "timeout", "timed out", "temporarily unavailable")
+    )
+
+
+def _call_openai_raw(
+    config: DeskConfig,
+    messages: list[dict[str, str]],
+    temperature: float,
+) -> tuple[str, int, int]:
+    if not config.api_key and config.provider != "ollama":
+        raise LLMError(
+            "Missing API key. Set DESK_API_KEY or OPENAI_API_KEY in your environment or .env file."
+        )
+
+    try:
+        from openai import OpenAI  # type: ignore
+    except ImportError:
+        return _call_openai_http(config, messages, temperature)
+
+    client_kwargs: dict = {"timeout": config.timeout_seconds, "max_retries": 0}
+    if config.api_key:
+        client_kwargs["api_key"] = config.api_key
+    elif config.provider == "ollama":
+        client_kwargs["api_key"] = "ollama"
+    if config.base_url:
+        client_kwargs["base_url"] = config.base_url
+
+    client = OpenAI(**client_kwargs)
+    resp = client.chat.completions.create(
+        model=config.model,
+        messages=messages,
+        temperature=temperature,
+    )
+    text = resp.choices[0].message.content or ""
+    usage = resp.usage
+    in_tok = int(getattr(usage, "prompt_tokens", 0) or 0)
+    out_tok = int(getattr(usage, "completion_tokens", 0) or 0)
+    return text, in_tok, out_tok
+
+
+def _call_openai_http(
+    config: DeskConfig,
+    messages: list[dict[str, str]],
+    temperature: float,
+) -> tuple[str, int, int]:
+    base = (config.base_url or "https://api.openai.com/v1").rstrip("/")
+    url = f"{base}/chat/completions"
+    payload = json.dumps(
+        {
+            "model": config.model,
+            "messages": messages,
+            "temperature": temperature,
+        }
+    ).encode("utf-8")
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {config.api_key or 'ollama'}",
+    }
+    req = urllib.request.Request(url, data=payload, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=config.timeout_seconds) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", errors="replace")
+        if e.code == 429:
+            raise RateLimitError(f"HTTP 429 Rate Limit from {url}: {body}") from e
+        raise LLMError(f"HTTP {e.code} from {url}: {body}") from e
+    except TimeoutError as e:
+        raise TimeoutLLMError(f"Request timed out after {config.timeout_seconds}s") from e
+    except urllib.error.URLError as e:
+        if isinstance(e.reason, TimeoutError) or "timed out" in str(e.reason).lower():
+            raise TimeoutLLMError(f"Request timed out: {e.reason}") from e
+        raise LLMError(f"Network error calling {url}: {e.reason}") from e
+
+    text = data["choices"][0]["message"].get("content") or ""
+    usage = data.get("usage") or {}
+    return text, int(usage.get("prompt_tokens", 0)), int(usage.get("completion_tokens", 0))
+
+
+def _call_gemini_raw(
+    config: DeskConfig,
+    messages: list[dict[str, str]],
+    temperature: float,
+) -> tuple[str, int, int]:
+    if not config.api_key:
+        raise LLMError("Missing API key. Set DESK_API_KEY or GEMINI_API_KEY in environment or .env.")
+    try:
+        from google import genai  # type: ignore
+        from google.genai import types  # type: ignore
+    except ImportError as exc:
+        raise LLMError(
+            "google-genai SDK is not installed. Run `.venv/bin/pip install google-genai`."
+        ) from exc
+
+    system_parts = [m["content"] for m in messages if m["role"] == "system"]
+    user_parts = [m["content"] for m in messages if m["role"] != "system"]
+    client = genai.Client(api_key=config.api_key)
+    resp = client.models.generate_content(
+        model=config.model,
+        contents="\n\n".join(user_parts),
+        config=types.GenerateContentConfig(
+            system_instruction="\n".join(system_parts) if system_parts else None,
+            temperature=temperature,
+        ),
+    )
+    text = resp.text or ""
+    meta = getattr(resp, "usage_metadata", None)
+    in_tok = int(getattr(meta, "prompt_token_count", 0) or 0)
+    out_tok = int(getattr(meta, "candidates_token_count", 0) or 0)
+    return text, in_tok, out_tok
+
+
+def _call_anthropic_raw(
+    config: DeskConfig,
+    messages: list[dict[str, str]],
+    temperature: float,
+) -> tuple[str, int, int]:
+    if not config.api_key:
+        raise LLMError("Missing API key. Set DESK_API_KEY or ANTHROPIC_API_KEY in environment or .env.")
+    try:
+        import anthropic  # type: ignore
+    except ImportError as exc:
+        raise LLMError(
+            "anthropic SDK is not installed. Run `.venv/bin/pip install anthropic`."
+        ) from exc
+
+    system_parts = "\n".join(m["content"] for m in messages if m["role"] == "system")
+    non_system = [m for m in messages if m["role"] != "system"]
+    client = anthropic.Anthropic(api_key=config.api_key, timeout=config.timeout_seconds, max_retries=0)
+    resp = client.messages.create(
+        model=config.model,
+        max_tokens=1024,
+        system=system_parts,
+        messages=non_system,
+        temperature=temperature,
+    )
+    text = "".join(getattr(block, "text", "") for block in resp.content)
+    usage = resp.usage
+    return text, int(getattr(usage, "input_tokens", 0) or 0), int(getattr(usage, "output_tokens", 0) or 0)
+
+
+def _call_mock(
+    config: DeskConfig,
+    messages: list[dict[str, str]],
+    temperature: float,
+) -> tuple[str, int, int]:
+    user_text = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
+    lower = user_text.lower()
+    if "what is my name" in lower:
+        reply = "I don't know your name. Each request starts fresh with no memory of earlier questions."
+    elif "my name is" in lower:
+        reply = "Nice to meet you! How can I help you with Meridian Supply Co. operations today?"
+    elif "return window" in lower and "opened" in lower:
+        reply = (
+            "[Simulated ungrounded answer] Generally, industrial distributors offer a 30-day "
+            "return window for opened items if unused, though exact Meridian terms may vary."
+        )
+    else:
+        reply = (
+            f"Desk ({config.model}, temp={temperature:.1f}) received your question: "
+            f"'{user_text}'. I can help with Meridian Supply Co. operations."
+        )
+    in_tok = max(12, sum(len(m["content"].split()) for m in messages) * 2)
+    out_tok = max(8, len(reply.split()) * 2)
+    return reply, in_tok, out_tok
+
+
+def _dispatch_provider(
+    config: DeskConfig,
+    messages: list[dict[str, str]],
+    temperature: float,
+) -> tuple[str, int, int]:
+    if config.provider in ("openai", "openai_compat", "ollama"):
+        return _call_openai_raw(config, messages, temperature)
+    if config.provider == "gemini":
+        return _call_gemini_raw(config, messages, temperature)
+    if config.provider == "anthropic":
+        return _call_anthropic_raw(config, messages, temperature)
+    if config.provider == "mock":
+        return _call_mock(config, messages, temperature)
+    raise LLMError(f"Unsupported provider '{config.provider}'.")
+
+
+def call_llm(
+    question: str,
+    *,
+    config: DeskConfig | None = None,
+    system_prompt: str = DEFAULT_SYSTEM_PROMPT,
+    temperature: float = 0.2,
+    simulate_error: str | None = None,
+    transport: Callable[[DeskConfig, list[dict[str, str]], float], tuple[str, int, int]] | None = None,
+    sleep_fn: Callable[[float], None] = time.sleep,
+    base_backoff_seconds: float = 0.5,
+) -> LLMResponse:
+    """Send a single LLM request with retry and exponential backoff (max_retries attempts)."""
+    cfg = config or DeskConfig.from_env()
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": question},
+    ]
+
+    sim = (simulate_error or os.getenv("DESK_SIMULATE_ERROR") or "").strip().lower()
+    runner = transport or _dispatch_provider
+
+    last_exc: Exception | None = None
+    start_total = time.perf_counter()
+
+    for attempt in range(1, cfg.max_retries + 1):
+        try:
+            if sim == "429":
+                raise RateLimitError("Simulated HTTP 429: rate limit exceeded")
+            if sim == "timeout":
+                raise TimeoutLLMError(f"Simulated timeout after {cfg.timeout_seconds}s")
+
+            text, in_tok, out_tok = runner(cfg, messages, temperature)
+            latency_ms = (time.perf_counter() - start_total) * 1000.0
+            cost = estimate_cost_usd(cfg.model, in_tok, out_tok)
+            return LLMResponse(
+                text=text,
+                model=cfg.model,
+                input_tokens=in_tok,
+                output_tokens=out_tok,
+                latency_ms=latency_ms,
+                estimated_cost_usd=cost,
+            )
+        except Exception as exc:
+            last_exc = exc
+            if not _is_retryable(exc) or attempt >= cfg.max_retries:
+                break
+            delay = base_backoff_seconds * (2 ** (attempt - 1))
+            sleep_fn(delay)
+
+    raise LLMError(
+        f"LLM request failed after {cfg.max_retries} attempt(s) "
+        f"(provider={cfg.provider}, model={cfg.model}): {last_exc}"
+    ) from last_exc
