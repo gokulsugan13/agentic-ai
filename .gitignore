@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.env
+*.egg-info/
+dist/
+build/
+.desk/
+outbox/
+sessions/
+results.jsonl
+needs_review.jsonl
+chroma_db/
+*.log

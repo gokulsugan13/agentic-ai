@@ -1,0 +1,6 @@
+From: buyer@satlujprec.example
+Subject: Cancel processing order MS-10490
+
+Hi,
+If order MS-10490 hasn't shipped yet, please cancel it immediately because the client project was put on hold.
+Harpreet, Satluj Precision Works

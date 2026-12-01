@@ -1,0 +1,6 @@
+From: orders@bharatfab.example
+Subject: Bulk order inquiry
+
+Hello,
+What is the total price with bulk discount if we order 120 units of MS-VLV-0200? And please confirm stock availability.
+Vikram, Bharat Heavy Fab

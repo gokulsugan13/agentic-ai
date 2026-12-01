@@ -1,0 +1,6 @@
+From: orders@bharatfab.example
+Subject: Return request - opened gauges
+
+Hi Desk,
+We received order MS-10088 ten days ago. Two units of MS-GGE-0045 (Stainless Steel Pressure Gauge 0-300 PSI) were opened on the bench but never installed because our spec changed to 600 PSI. We would like to return those 2 pieces under your opened-item return policy.
+Vikram, Bharat Heavy Fab

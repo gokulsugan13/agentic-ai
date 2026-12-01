@@ -1,0 +1,6 @@
+From: ops@vindhyaeng.example
+Subject: Order 60 units of 2-inch brass valve
+
+Hello,
+Please create an order for sixty 2-inch brass gate valves for Vindhya Engineering. Deliver to Ahmedabad before 2026-12-22.
+Kiran

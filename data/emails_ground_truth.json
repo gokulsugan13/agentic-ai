@@ -1,0 +1,261 @@
+[
+  {
+    "email_file": "email_01.txt",
+    "expected": {
+      "customer": "Apex Industries",
+      "intent": "order",
+      "secondary_intents": [],
+      "line_items": [
+        {
+          "sku_or_description": "2-inch brass valve",
+          "quantity": 25,
+          "unit": "units"
+        },
+        {
+          "sku_or_description": "high-temp PTFE flange gaskets (2-inch)",
+          "quantity": 50,
+          "unit": "units"
+        }
+      ],
+      "requested_date": "2026-12-08",
+      "urgency": "high"
+    }
+  },
+  {
+    "email_file": "email_02.txt",
+    "expected": {
+      "customer": "Kaveri Process Systems",
+      "intent": "status",
+      "secondary_intents": [],
+      "line_items": [],
+      "requested_date": "2026-12-02",
+      "urgency": "high"
+    }
+  },
+  {
+    "email_file": "email_03.txt",
+    "expected": {
+      "customer": "Bharat Heavy Fab",
+      "intent": "return",
+      "secondary_intents": [],
+      "line_items": [
+        {
+          "sku_or_description": "MS-GGE-0045",
+          "quantity": 2,
+          "unit": "pieces"
+        }
+      ],
+      "requested_date": null,
+      "urgency": "normal"
+    }
+  },
+  {
+    "email_file": "email_04.txt",
+    "expected": {
+      "customer": "Deccan Petrochem Ltd",
+      "intent": "complaint",
+      "secondary_intents": [
+        "order"
+      ],
+      "line_items": [
+        {
+          "sku_or_description": "Bourdon pressure gauges",
+          "quantity": 4,
+          "unit": "units"
+        },
+        {
+          "sku_or_description": "MS-VLV-0200",
+          "quantity": 10,
+          "unit": "units"
+        }
+      ],
+      "requested_date": "2026-12-05",
+      "urgency": "high"
+    }
+  },
+  {
+    "email_file": "email_05.txt",
+    "expected": {
+      "customer": "Vindhya Engineering",
+      "intent": "status",
+      "secondary_intents": [
+        "return",
+        "order"
+      ],
+      "line_items": [
+        {
+          "sku_or_description": "2-inch stainless ball valve",
+          "quantity": 5,
+          "unit": "units"
+        },
+        {
+          "sku_or_description": "PTFE thread seal tape",
+          "quantity": 15,
+          "unit": "rolls"
+        }
+      ],
+      "requested_date": "2026-12-10",
+      "urgency": "normal"
+    }
+  },
+  {
+    "email_file": "email_06.txt",
+    "expected": {
+      "customer": "Konkan Chemical Corp",
+      "intent": "order",
+      "secondary_intents": [],
+      "line_items": [
+        {
+          "sku_or_description": "MS-VLV-0200",
+          "quantity": 340,
+          "unit": "units"
+        }
+      ],
+      "requested_date": "2026-12-20",
+      "urgency": "normal"
+    }
+  },
+  {
+    "email_file": "email_07.txt",
+    "expected": {
+      "customer": "Satluj Precision Works",
+      "intent": "complaint",
+      "secondary_intents": [],
+      "line_items": [],
+      "requested_date": null,
+      "urgency": "high"
+    }
+  },
+  {
+    "email_file": "email_08.txt",
+    "expected": {
+      "customer": "Narmada AgroTech",
+      "intent": "other",
+      "secondary_intents": [],
+      "line_items": [],
+      "requested_date": null,
+      "urgency": "low"
+    }
+  },
+  {
+    "email_file": "email_09.txt",
+    "expected": {
+      "customer": "Godavari Marine Valves",
+      "intent": "order",
+      "secondary_intents": [],
+      "line_items": [
+        {
+          "sku_or_description": "centrifugal chemical transfer pump 2HP",
+          "quantity": 3,
+          "unit": "sets"
+        },
+        {
+          "sku_or_description": "penetrating industrial solvent 5L",
+          "quantity": 12,
+          "unit": "tins"
+        }
+      ],
+      "requested_date": "2026-12-15",
+      "urgency": "normal"
+    }
+  },
+  {
+    "email_file": "email_10.txt",
+    "expected": {
+      "customer": "Malabar Hydro Systems",
+      "intent": "return",
+      "secondary_intents": [],
+      "line_items": [
+        {
+          "sku_or_description": "MS-GSK-0110",
+          "quantity": 40,
+          "unit": "pieces"
+        }
+      ],
+      "requested_date": null,
+      "urgency": "normal"
+    }
+  },
+  {
+    "email_file": "email_11.txt",
+    "expected": {
+      "customer": "Apex Industries",
+      "intent": "complaint",
+      "secondary_intents": [
+        "status"
+      ],
+      "line_items": [],
+      "requested_date": null,
+      "urgency": "critical"
+    }
+  },
+  {
+    "email_file": "email_12.txt",
+    "expected": {
+      "customer": "Kaveri Process Systems",
+      "intent": "order",
+      "secondary_intents": [],
+      "line_items": [
+        {
+          "sku_or_description": "stainless steel pressure gauges (0-300 PSI)",
+          "quantity": 6,
+          "unit": "units"
+        },
+        {
+          "sku_or_description": "2-inch brass valve",
+          "quantity": 4,
+          "unit": "units"
+        }
+      ],
+      "requested_date": "2026-12-12",
+      "urgency": "normal"
+    }
+  },
+  {
+    "email_file": "email_13.txt",
+    "expected": {
+      "customer": "Bharat Heavy Fab",
+      "intent": "other",
+      "secondary_intents": [],
+      "line_items": [],
+      "requested_date": null,
+      "urgency": "low"
+    }
+  },
+  {
+    "email_file": "email_14.txt",
+    "expected": {
+      "customer": "Konkan Chemical Corp",
+      "intent": "return",
+      "secondary_intents": [],
+      "line_items": [
+        {
+          "sku_or_description": "MS-LUB-0088",
+          "quantity": 2,
+          "unit": "tins"
+        }
+      ],
+      "requested_date": null,
+      "urgency": "normal"
+    }
+  },
+  {
+    "email_file": "email_15.txt",
+    "expected": {
+      "customer": "Deccan Petrochem Ltd",
+      "intent": "status",
+      "secondary_intents": [
+        "order"
+      ],
+      "line_items": [
+        {
+          "sku_or_description": "2-inch brass gate valve",
+          "quantity": 8,
+          "unit": "units"
+        }
+      ],
+      "requested_date": "2026-12-04",
+      "urgency": "high"
+    }
+  }
+]

@@ -1,0 +1,6 @@
+From: buyer@satlujprec.example
+Subject: Wrong billing price complaint
+
+Hi,
+On invoice for MS-10255 we were overcharged compared to your catalog price. Please investigate and issue a credit note immediately.
+Harpreet Singh, Satluj Precision Works

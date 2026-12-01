@@ -1,0 +1,10 @@
+From: ops@vindhyaeng.example
+Subject: Order status + return + new items
+
+Hi,
+Three quick things from Vindhya Engineering:
+1. Where is our order MS-10190?
+2. We need to return 5 units of the 2-inch stainless ball valve (wrong port size).
+3. Please ship 15 rolls of PTFE thread seal tape by 2026-12-10.
+Thanks,
+Kiran

@@ -1,0 +1,6 @@
+From: purchasing@deccanpetro.example
+Subject: Tracking number doesn't work
+
+Hi,
+The tracking link for our Safexpress shipment MS-10399 shows no updates for 3 days. Please check with the carrier and update us.
+Suresh, Deccan Petrochem Ltd
