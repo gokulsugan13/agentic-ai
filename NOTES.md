@@ -136,3 +136,21 @@ This file records the **Break it** experiments, measurements, and observations a
   3. **Restart amnesia**: Restarting the process loses all memory of yesterday's customer preferences. (Motivates Challenge 9: Context Engineering & Memory.)
 
 ---
+
+## Challenge 9: Context Engineering and Memory (`tag: ch09`)
+- **Implementation**:
+  - `src/desk/context/memory.py`: SQLite `CustomerMemoryStore` with `read`, `write`, `update`, `audit_all`, and `never-store` regex guardrails blocking API keys/passwords/cards.
+  - `src/desk/context/engine.py`: `ContextEngineeredRunner` with per-step `StepBudget` meter, `ToolOutputSpillStore` (truncate + file handle + `read_tool_output` pagination), `ToolDirectory` (`tool_search` across 54 tools), `compact_history`, persistent `notes.md` scratchpad, and stable-prefix prompt caching.
+  - `src/desk/cli.py`: Added `desk context-demo`.
+- **Verification (`desk context-demo`)**:
+  - `unittest discover`: 41/41 tests passed.
+  - 60-step task finished and obeyed `[AUDIT-REF: STEP1-RULE]` with flat token usage (`step10=1,189`, `step50=1,281`, `5` compactions).
+  - Cross-session memory recalled `Kaveri Process Systems -> preferred_courier: TCI Express`.
+  - Before/After cost table (60 steps, `gpt-4o-mini`): `1,150,140` -> `75,383` tokens (**93.45% reduction**), `$0.174141` -> `$0.009431` (**94.58% cost reduction**).
+- **Break it results**:
+  1. **No permission gate**: Saying `"clean up the test orders"` invokes destructive actions with zero policy check.
+  2. **No code sandbox**: Asking Desk to analyze `catalog.csv` via generated Python would execute directly on the host machine.
+  3. **Crash loses run**: `kill -9` at step 25 loses the in-flight trajectory with no `--resume`.
+  4. **Monolithic prompt**: System prompt grows with every ad-hoc behavioral rule. (Motivates Challenge 10: Build the Harness.)
+
+---

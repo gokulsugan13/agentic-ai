@@ -22,6 +22,7 @@ from desk.rag import (
     run_rag_ablation,
 )
 from desk.agent import run_agent_loop
+from desk.context import DEFAULT_MEMORY_DB, ContextEngineeredRunner, CustomerMemoryStore
 from desk.mcp import (
     FilesystemMCPServer,
     MCPMultiClient,
@@ -154,6 +155,9 @@ def build_parser() -> argparse.ArgumentParser:
     mcp_ag.add_argument("--model", help="Override DESK_MODEL.")
     mcp_ag.add_argument("--provider", help="Override DESK_PROVIDER.")
     mcp_ag.add_argument("--trace", action="store_true")
+
+    ctx_p = sub.add_parser("context-demo", help="Run 60-step context-engineering benchmark & cost table (Challenge 9).")
+    ctx_p.add_argument("--steps", type=int, default=60)
     return parser
 
 
@@ -352,6 +356,21 @@ def handle_mcp_agent(args: argparse.Namespace) -> int:
     return 0
 
 
+def handle_context_demo(args: argparse.Namespace) -> int:
+    cfg = DeskConfig.from_env()
+    reg = ToolRegistry(config=cfg)
+    mem = CustomerMemoryStore(DEFAULT_MEMORY_DB)
+    mem.write("Kaveri Process Systems", "preferred_courier", "TCI Express")
+    runner = ContextEngineeredRunner(
+        registry=reg,
+        memory_store=mem,
+        work_dir=Path.cwd() / ".desk" / "ctx_work",
+    )
+    report = runner.benchmark_before_after(total_steps=args.steps)
+    print(json.dumps(report, indent=2))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -375,6 +394,8 @@ def main(argv: list[str] | None = None) -> int:
         return handle_mcp_server(args)
     if args.command == "mcp-agent":
         return handle_mcp_agent(args)
+    if args.command == "context-demo":
+        return handle_context_demo(args)
     parser.print_help()
     return 2
 
