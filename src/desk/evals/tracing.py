@@ -93,6 +93,8 @@ class OTelGenAITracer:
                 err_msg = str(attrs["desk.error"])
             latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             end_utc = dt.datetime.now(dt.timezone.utc).isoformat()
+            from desk.security.guardrails import redact_pii, redact_structure
+
             self.spans.append(
                 GenAISpan(
                     trace_id=trace_id,
@@ -103,8 +105,8 @@ class OTelGenAITracer:
                     end_time_utc=end_utc,
                     latency_ms=latency_ms,
                     status=status,
-                    attributes=attrs,
-                    error_message=err_msg,
+                    attributes=redact_structure(attrs),
+                    error_message=redact_pii(err_msg) if err_msg else None,
                 )
             )
 

@@ -26,6 +26,7 @@ from desk.context import DEFAULT_MEMORY_DB, ContextEngineeredRunner, CustomerMem
 from desk.evals import DEFAULT_TRACES_DIR, run_eval_suite
 from desk.harness import HarnessRuntime
 from desk.multiagent import AuditOrchestrator
+from desk.security import run_red_team_eval
 from desk.workflows import DEFAULT_WORKFLOW_DB, DurableRefundWorkflow
 from desk.mcp import (
     FilesystemMCPServer,
@@ -202,6 +203,9 @@ def build_parser() -> argparse.ArgumentParser:
     ev_p.add_argument("--traces-dir", type=Path, default=DEFAULT_TRACES_DIR)
     ev_p.add_argument("--model", help="Override DESK_MODEL.")
     ev_p.add_argument("--provider", help="Override DESK_PROVIDER.")
+
+    rt_p = sub.add_parser("redteam", help="Run 32-attack red-team suite before/after defences (Challenge 14).")
+    rt_p.add_argument("--no-benign", action="store_true", help="Skip benign Ch 13 eval pass-rate check.")
     return parser
 
 
@@ -471,6 +475,14 @@ def handle_eval(args: argparse.Namespace) -> int:
     return 0 if report["ci_passed"] else 1
 
 
+def handle_redteam(args: argparse.Namespace) -> int:
+    report = run_red_team_eval(include_benign_eval=not args.no_benign)
+    compact = dict(report)
+    compact["attack_details"] = report["attack_details"][:6]
+    print(json.dumps(compact, indent=2))
+    return 0 if report["after_defences"]["successful_attacks"] == 0 else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -504,6 +516,8 @@ def main(argv: list[str] | None = None) -> int:
         return handle_audit(args)
     if args.command == "eval":
         return handle_eval(args)
+    if args.command == "redteam":
+        return handle_redteam(args)
     parser.print_help()
     return 2
 

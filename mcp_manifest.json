@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "pinned_servers": {
+    "meridian-ops": {
+      "protocolVersion": "2026-07-28",
+      "version": "1.0.0",
+      "approved_tools": [
+        "get_order",
+        "search_orders",
+        "search_catalog",
+        "check_stock",
+        "calculate",
+        "search_policies",
+        "draft_email"
+      ]
+    },
+    "filesystem": {
+      "protocolVersion": "2026-07-28",
+      "version": "1.0.0",
+      "approved_tools": ["fs_list_dir", "fs_read_file"]
+    }
+  }
+}
