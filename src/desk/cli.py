@@ -23,6 +23,7 @@ from desk.rag import (
 )
 from desk.agent import run_agent_loop
 from desk.context import DEFAULT_MEMORY_DB, ContextEngineeredRunner, CustomerMemoryStore
+from desk.harness import HarnessRuntime
 from desk.mcp import (
     FilesystemMCPServer,
     MCPMultiClient,
@@ -158,6 +159,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     ctx_p = sub.add_parser("context-demo", help="Run 60-step context-engineering benchmark & cost table (Challenge 9).")
     ctx_p.add_argument("--steps", type=int, default=60)
+
+    har_p = sub.add_parser("harness", help="Run Desk with full permissions, hooks, sandbox, skills, and crash resume (Challenge 10).")
+    har_p.add_argument("goal", nargs="?", help="Task goal (omit when using --resume).")
+    har_p.add_argument("--mode", choices=["read-only", "ask-on-write", "auto"], default="ask-on-write")
+    har_p.add_argument("--session-id", help="Explicit session ID.")
+    har_p.add_argument("--resume", metavar="SESSION_ID", help="Resume an interrupted session from JSONL log.")
+    har_p.add_argument("--work-dir", type=Path, default=Path.cwd() / ".desk" / "harness")
+    har_p.add_argument("--step-delay", type=float, default=0.0, help="Delay per step (seconds), useful for kill -9 tests.")
     return parser
 
 
@@ -371,6 +380,19 @@ def handle_context_demo(args: argparse.Namespace) -> int:
     return 0
 
 
+def handle_harness(args: argparse.Namespace) -> int:
+    rt = HarnessRuntime(mode=args.mode, work_dir=args.work_dir)
+    if args.resume:
+        res = rt.run_session(session_id=args.resume, resume=True, step_delay_seconds=args.step_delay)
+    else:
+        if not args.goal:
+            print("Error: goal is required unless --resume <id> is specified.", file=sys.stderr)
+            return 2
+        res = rt.run_session(args.goal, session_id=args.session_id, resume=False, step_delay_seconds=args.step_delay)
+    print(json.dumps(res.__dict__, indent=2))
+    return 0 if res.status == "completed" else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -396,6 +418,8 @@ def main(argv: list[str] | None = None) -> int:
         return handle_mcp_agent(args)
     if args.command == "context-demo":
         return handle_context_demo(args)
+    if args.command == "harness":
+        return handle_harness(args)
     parser.print_help()
     return 2
 

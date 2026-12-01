@@ -154,3 +154,20 @@ This file records the **Break it** experiments, measurements, and observations a
   4. **Monolithic prompt**: System prompt grows with every ad-hoc behavioral rule. (Motivates Challenge 10: Build the Harness.)
 
 ---
+
+## Challenge 10: Build the Harness (`tag: ch10`)
+- **Implementation**:
+  - `AGENTS.md`: Project operational rules loaded at startup.
+  - `skills/delay-apology/` & `skills/monthly-order-report/`: Lazy-loaded `SKILL.md` folders + helper script (`one_line_context` only until `load_skill`).
+  - `src/desk/harness/permissions.py`: `PermissionPolicy` (`read-only`, `ask-on-write`, `auto`) with argument-aware rules (`cancel_order` asks, `refund > ₹10,000` denied, `refund > ₹5,000` asks).
+  - `src/desk/harness/hooks.py`: `HookManager` with JSONL `audit_log` post-tool hook and `verify_before_finish` on-stop hook checking real order IDs against `orders.db`.
+  - `src/desk/harness/sandbox.py`: Isolated Python subprocess sandbox (`no-network policy`, confined to mounted `workdir`, `$HOME` unreachable).
+  - `src/desk/harness/runtime.py`: Append-only JSONL session event log supporting `--resume <id>` after `SIGKILL`.
+  - `docs/HARNESS_COMPARISON.md`: Stretch 1-page comparison vs off-the-shelf harness SDKs.
+- **Verification**:
+  - `unittest discover`: 46/46 tests passed (including live `kill -9` + `--resume`, sandbox `$HOME`/internet blocks, skill deletion, and `"Clean up the test orders"` gate block).
+- **Break it results**:
+  1. **Blocking approval**: A refund `> ₹5,000` waiting on a manager who replies tomorrow blocks a synchronous terminal `"ask"` prompt indefinitely.
+  2. **Non-deterministic step ordering**: In a free-roaming loop, running a refund 10 times can vary step order (risking drafting/sending customer notification before approval or executing side effects twice). (Motivates Challenge 11: Durable Workflows + Human-in-the-Loop.)
+
+---
