@@ -614,7 +614,7 @@ def _mock_structured_extract(
 
     # Detect intents in order of appearance / domain cues
     has_complaint = any(w in lower for w in ("damaged", "cracked", "overcharged", "overdue", "unacceptable", "wrong billing"))
-    has_return = any(w in lower for w in ("return", "returning", "rma"))
+    has_return = bool(re.search(r"\b(return|returning|rma)\b", lower))
     has_status = any(w in lower for w in ("status", "where is", "tracking", "why is"))
     has_order = any(w in lower for w in ("place an order", "book a new", "book ", "need ", "supply ", "please ship", "create an order", "repeat order", "order for", "want to order"))
 
@@ -1002,8 +1002,9 @@ def _mock_tool_turn(
                 calls.append(ToolCallRequest("call_pol", "search_policies", {"query": "bulk discount tier 340 units"}))
             return "", calls, in_tok, 25
 
-        if "ms-vlv-0200" in lower and "check_stock" in available:
-            return "", [ToolCallRequest("call_stk", "check_stock", {"sku": "MS-VLV-0200"})], in_tok, 15
+        sku_match = re.search(r"\b(MS-[A-Z]{3}-\d{4})\b", user_msg, re.IGNORECASE)
+        if sku_match and "check_stock" in available:
+            return "", [ToolCallRequest("call_stk", "check_stock", {"sku": sku_match.group(1).upper()})], in_tok, 15
 
         if "search_policies" in available and any(w in lower for w in ("policy", "return", "warranty", "clause", "hazmat")):
             return "", [ToolCallRequest("call_pol", "search_policies", {"query": user_msg})], in_tok, 15

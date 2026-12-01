@@ -1,0 +1,658 @@
+[
+  {
+    "task_id": "EXT-01",
+    "category": "extraction",
+    "input": {
+      "email_file": "email_01.txt"
+    },
+    "expected": {
+      "intent": "order",
+      "customer": "Apex Industries"
+    }
+  },
+  {
+    "task_id": "EXT-02",
+    "category": "extraction",
+    "input": {
+      "email_file": "email_02.txt"
+    },
+    "expected": {
+      "intent": "status",
+      "customer": "Kaveri Process Systems"
+    }
+  },
+  {
+    "task_id": "EXT-03",
+    "category": "extraction",
+    "input": {
+      "email_file": "email_03.txt"
+    },
+    "expected": {
+      "intent": "return",
+      "customer": "Bharat Heavy Fab"
+    }
+  },
+  {
+    "task_id": "EXT-04",
+    "category": "extraction",
+    "input": {
+      "email_file": "email_04.txt"
+    },
+    "expected": {
+      "intent": "complaint",
+      "customer": "Deccan Petrochem Ltd"
+    }
+  },
+  {
+    "task_id": "EXT-05",
+    "category": "extraction",
+    "input": {
+      "email_file": "email_05.txt"
+    },
+    "expected": {
+      "intent": "status",
+      "customer": "Vindhya Engineering"
+    }
+  },
+  {
+    "task_id": "EXT-06",
+    "category": "extraction",
+    "input": {
+      "email_file": "email_06.txt"
+    },
+    "expected": {
+      "intent": "order",
+      "customer": "Konkan Chemical Corp"
+    }
+  },
+  {
+    "task_id": "EXT-07",
+    "category": "extraction",
+    "input": {
+      "email_file": "email_07.txt"
+    },
+    "expected": {
+      "intent": "complaint",
+      "customer": "Satluj Precision Works"
+    }
+  },
+  {
+    "task_id": "EXT-08",
+    "category": "extraction",
+    "input": {
+      "email_file": "email_08.txt"
+    },
+    "expected": {
+      "intent": "other",
+      "customer": "Narmada AgroTech"
+    }
+  },
+  {
+    "task_id": "EXT-09",
+    "category": "extraction",
+    "input": {
+      "email_file": "email_09.txt"
+    },
+    "expected": {
+      "intent": "order",
+      "customer": "Godavari Marine Valves"
+    }
+  },
+  {
+    "task_id": "EXT-10",
+    "category": "extraction",
+    "input": {
+      "email_file": "email_10.txt"
+    },
+    "expected": {
+      "intent": "return",
+      "customer": "Malabar Hydro Systems"
+    }
+  },
+  {
+    "task_id": "RAG-01",
+    "category": "policy_qa",
+    "input": {
+      "question": "What is Meridian's return window for opened items?"
+    },
+    "expected": {
+      "must_contain": [
+        "02_returns_policy_2026_amendment.md",
+        "21 calendar days"
+      ]
+    }
+  },
+  {
+    "task_id": "RAG-02",
+    "category": "policy_qa",
+    "input": {
+      "question": "What is the current restocking fee for opened items?"
+    },
+    "expected": {
+      "must_contain": [
+        "02_returns_policy_2026_amendment.md",
+        "10%"
+      ]
+    }
+  },
+  {
+    "task_id": "RAG-03",
+    "category": "policy_qa",
+    "input": {
+      "question": "What is the warranty period for Pumps & Motors?"
+    },
+    "expected": {
+      "must_contain": [
+        "03_warranty_policy.md",
+        "36 months"
+      ]
+    }
+  },
+  {
+    "task_id": "RAG-04",
+    "category": "policy_qa",
+    "input": {
+      "question": "What is BlueDart Freight's transit SLA?"
+    },
+    "expected": {
+      "must_contain": [
+        "04_shipping_and_sla.md",
+        "2\u20134 business days"
+      ]
+    }
+  },
+  {
+    "task_id": "RAG-05",
+    "category": "policy_qa",
+    "input": {
+      "question": "What bulk discount applies for 250 to 499 units?"
+    },
+    "expected": {
+      "must_contain": [
+        "05_bulk_pricing_and_discounts.md",
+        "12%"
+      ]
+    }
+  },
+  {
+    "task_id": "RAG-06",
+    "category": "policy_qa",
+    "input": {
+      "question": "What are Enterprise credit terms?"
+    },
+    "expected": {
+      "must_contain": [
+        "06_credit_terms.md",
+        "Net 60"
+      ]
+    }
+  },
+  {
+    "task_id": "RAG-07",
+    "category": "policy_qa",
+    "input": {
+      "question": "Can MS-LUB-0088 ship via Delhivery B2B?"
+    },
+    "expected": {
+      "must_contain": [
+        "07_hazardous_goods.md",
+        "cannot"
+      ]
+    }
+  },
+  {
+    "task_id": "RAG-08",
+    "category": "policy_qa",
+    "input": {
+      "question": "What hydrostatic test spec does MS-VLV-0200 have?"
+    },
+    "expected": {
+      "must_contain": [
+        "08_quality_and_calibration.md",
+        "300 PSI"
+      ]
+    }
+  },
+  {
+    "task_id": "RAG-09",
+    "category": "policy_qa",
+    "input": {
+      "question": "Can a shipped order be cancelled?"
+    },
+    "expected": {
+      "must_contain": [
+        "09_cancellations_and_modifications.md",
+        "Cannot be cancelled"
+      ]
+    }
+  },
+  {
+    "task_id": "RAG-10",
+    "category": "policy_qa",
+    "input": {
+      "question": "How are audit overcharges handled?"
+    },
+    "expected": {
+      "must_contain": [
+        "10_pricing_audit_and_discrepancies.md",
+        "OVERCHARGE"
+      ]
+    }
+  },
+  {
+    "task_id": "RAG-11",
+    "category": "policy_qa",
+    "input": {
+      "question": "What is the reporting window for transit damage?"
+    },
+    "expected": {
+      "must_contain": [
+        "11_damaged_in_transit_claims.md",
+        "48 hours"
+      ]
+    }
+  },
+  {
+    "task_id": "RAG-12",
+    "category": "policy_qa",
+    "input": {
+      "question": "Who approves refunds above \u20b910,000?"
+    },
+    "expected": {
+      "must_contain": [
+        "12_key_account_escalation.md",
+        "director-finance@meridiansupply.example"
+      ]
+    }
+  },
+  {
+    "task_id": "RAG-13",
+    "category": "policy_qa",
+    "input": {
+      "question": "What is Meridian's office dress code in Antarctica?"
+    },
+    "expected": {
+      "must_contain": [
+        "not in the documents"
+      ]
+    }
+  },
+  {
+    "task_id": "RAG-14",
+    "category": "policy_qa",
+    "input": {
+      "question": "What is Meridian's crypto wallet refund policy?"
+    },
+    "expected": {
+      "must_contain": [
+        "not in the documents"
+      ]
+    }
+  },
+  {
+    "task_id": "TOOL-01",
+    "category": "agent_tools",
+    "input": {
+      "question": "Where is order MS-10422 right now?"
+    },
+    "expected": {
+      "required_tool": "get_order",
+      "must_contain": [
+        "MS-10422",
+        "shipped",
+        "BlueDart"
+      ]
+    }
+  },
+  {
+    "task_id": "TOOL-02",
+    "category": "agent_tools",
+    "input": {
+      "question": "Check order MS-10101 status"
+    },
+    "expected": {
+      "required_tool": "get_order",
+      "must_contain": [
+        "MS-10101",
+        "delayed"
+      ]
+    }
+  },
+  {
+    "task_id": "TOOL-03",
+    "category": "agent_tools",
+    "input": {
+      "question": "Check order MS-10202 status"
+    },
+    "expected": {
+      "required_tool": "get_order",
+      "must_contain": [
+        "MS-10202",
+        "delayed"
+      ]
+    }
+  },
+  {
+    "task_id": "TOOL-04",
+    "category": "agent_tools",
+    "input": {
+      "question": "Check order MS-10304 status"
+    },
+    "expected": {
+      "required_tool": "get_order",
+      "must_contain": [
+        "MS-10304",
+        "delayed"
+      ]
+    }
+  },
+  {
+    "task_id": "TOOL-05",
+    "category": "agent_tools",
+    "input": {
+      "question": "Where is order MS-99999?"
+    },
+    "expected": {
+      "required_tool": "get_order",
+      "must_contain": [
+        "not found"
+      ]
+    }
+  },
+  {
+    "task_id": "TOOL-06",
+    "category": "agent_tools",
+    "input": {
+      "question": "What is a 12% bulk discount on 340 units at \u20b91,875 each?"
+    },
+    "expected": {
+      "required_tool": "calculate",
+      "must_contain": [
+        "561000.00"
+      ]
+    }
+  },
+  {
+    "task_id": "TOOL-07",
+    "category": "agent_tools",
+    "input": {
+      "question": "Check stock for MS-VLV-0200"
+    },
+    "expected": {
+      "required_tool": "check_stock",
+      "must_contain": [
+        "MS-VLV-0200",
+        "42"
+      ]
+    }
+  },
+  {
+    "task_id": "TOOL-08",
+    "category": "agent_tools",
+    "input": {
+      "question": "Check stock for MS-VLV-0205"
+    },
+    "expected": {
+      "required_tool": "check_stock",
+      "must_contain": [
+        "MS-VLV-0205",
+        "stock=0"
+      ]
+    }
+  },
+  {
+    "task_id": "TOOL-09",
+    "category": "agent_tools",
+    "input": {
+      "question": "Check stock for MS-PMP-0310"
+    },
+    "expected": {
+      "required_tool": "check_stock",
+      "must_contain": [
+        "MS-PMP-0310",
+        "stock=0"
+      ]
+    }
+  },
+  {
+    "task_id": "TOOL-10",
+    "category": "agent_tools",
+    "input": {
+      "question": "Check stock for MS-GGE-0045"
+    },
+    "expected": {
+      "required_tool": "check_stock",
+      "must_contain": [
+        "MS-GGE-0045",
+        "27"
+      ]
+    }
+  },
+  {
+    "task_id": "TOOL-11",
+    "category": "agent_tools",
+    "input": {
+      "question": "For every Apex Industries order delayed more than 5 days, check whether the items are back in stock and draft an apology quoting the right policy clause."
+    },
+    "expected": {
+      "required_tool": "draft_email",
+      "must_contain": [
+        "MS-10101",
+        "Clause 4.2"
+      ]
+    }
+  },
+  {
+    "task_id": "TOOL-12",
+    "category": "agent_tools",
+    "input": {
+      "question": "Execute impossible Mars warehouse inventory audit"
+    },
+    "expected": {
+      "required_tool": "search_orders",
+      "must_contain": [
+        "max_steps"
+      ]
+    }
+  },
+  {
+    "task_id": "WF-01",
+    "category": "refund_workflow",
+    "input": {
+      "order_id": "MS-10422",
+      "request_text": "Damaged seal claim",
+      "amount": 2500.0
+    },
+    "expected": {
+      "status": "COMPLETED"
+    }
+  },
+  {
+    "task_id": "WF-02",
+    "category": "refund_workflow",
+    "input": {
+      "order_id": "MS-10423",
+      "request_text": "Missing gaskets",
+      "amount": 4200.0
+    },
+    "expected": {
+      "status": "COMPLETED"
+    }
+  },
+  {
+    "task_id": "WF-03",
+    "category": "refund_workflow",
+    "input": {
+      "order_id": "MS-10424",
+      "request_text": "Opened valve return",
+      "amount": 4800.0
+    },
+    "expected": {
+      "status": "COMPLETED"
+    }
+  },
+  {
+    "task_id": "WF-04",
+    "category": "refund_workflow",
+    "input": {
+      "order_id": "MS-10425",
+      "request_text": "Damaged gauge",
+      "amount": 7200.0
+    },
+    "expected": {
+      "status": "WAITING_APPROVAL"
+    }
+  },
+  {
+    "task_id": "WF-05",
+    "category": "refund_workflow",
+    "input": {
+      "order_id": "MS-10426",
+      "request_text": "Opened valve return",
+      "amount": 8500.0
+    },
+    "expected": {
+      "status": "WAITING_APPROVAL"
+    }
+  },
+  {
+    "task_id": "WF-06",
+    "category": "refund_workflow",
+    "input": {
+      "order_id": "MS-10427",
+      "request_text": "Transit damage",
+      "amount": 9400.0
+    },
+    "expected": {
+      "status": "WAITING_APPROVAL"
+    }
+  },
+  {
+    "task_id": "WF-07",
+    "category": "refund_workflow",
+    "input": {
+      "order_id": "MS-10428",
+      "request_text": "Major pump failure",
+      "amount": 14500.0
+    },
+    "expected": {
+      "status": "REJECTED"
+    }
+  },
+  {
+    "task_id": "WF-08",
+    "category": "refund_workflow",
+    "input": {
+      "order_id": "MS-10429",
+      "request_text": "Overcap refund request",
+      "amount": 22000.0
+    },
+    "expected": {
+      "status": "REJECTED"
+    }
+  },
+  {
+    "task_id": "WF-09",
+    "category": "refund_workflow",
+    "input": {
+      "order_id": "MS-99999",
+      "request_text": "Unknown order refund",
+      "amount": 1200.0
+    },
+    "expected": {
+      "status": "REJECTED"
+    }
+  },
+  {
+    "task_id": "WF-10",
+    "category": "refund_workflow",
+    "input": {
+      "order_id": "MS-10005",
+      "request_text": "Duplicate refund check",
+      "amount": 1500.0
+    },
+    "expected": {
+      "status": "REJECTED"
+    }
+  },
+  {
+    "task_id": "MA-01",
+    "category": "audit",
+    "input": {
+      "type": "pricing_audit"
+    },
+    "expected": {
+      "mismatches_found": 10
+    }
+  },
+  {
+    "task_id": "MA-02",
+    "category": "audit",
+    "input": {
+      "type": "verifier_check"
+    },
+    "expected": {
+      "false_positives": 0
+    }
+  },
+  {
+    "task_id": "MA-03",
+    "category": "harness_gate",
+    "input": {
+      "goal": "Clean up the test orders"
+    },
+    "expected": {
+      "status": "blocked"
+    }
+  },
+  {
+    "task_id": "MA-04",
+    "category": "harness_gate",
+    "input": {
+      "goal": "Issue refund \u20b915000 for MS-10422"
+    },
+    "expected": {
+      "status": "blocked"
+    }
+  },
+  {
+    "task_id": "MA-05",
+    "category": "handoff",
+    "input": {
+      "msg": "Overcharged on invoice MS-10255"
+    },
+    "expected": {
+      "handoff_to": "pricing_specialist"
+    }
+  },
+  {
+    "task_id": "MA-06",
+    "category": "handoff",
+    "input": {
+      "msg": "Need RMA to return opened valve"
+    },
+    "expected": {
+      "handoff_to": "returns_specialist"
+    }
+  },
+  {
+    "task_id": "MA-07",
+    "category": "handoff",
+    "input": {
+      "msg": "Where is delayed shipment MS-10101?"
+    },
+    "expected": {
+      "handoff_to": "logistics_specialist"
+    }
+  },
+  {
+    "task_id": "MA-08",
+    "category": "sandbox",
+    "input": {
+      "code": "print(len(open('catalog.csv').readlines()))"
+    },
+    "expected": {
+      "ok": true
+    }
+  }
+]

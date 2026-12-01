@@ -23,6 +23,7 @@ from desk.rag import (
 )
 from desk.agent import run_agent_loop
 from desk.context import DEFAULT_MEMORY_DB, ContextEngineeredRunner, CustomerMemoryStore
+from desk.evals import DEFAULT_TRACES_DIR, run_eval_suite
 from desk.harness import HarnessRuntime
 from desk.multiagent import AuditOrchestrator
 from desk.workflows import DEFAULT_WORKFLOW_DB, DurableRefundWorkflow
@@ -193,6 +194,14 @@ def build_parser() -> argparse.ArgumentParser:
     aud_p.add_argument("--concurrency", type=int, default=4)
     aud_p.add_argument("--batch-size", type=int, default=50)
     aud_p.add_argument("--no-baseline", action="store_true")
+
+    ev_p = sub.add_parser("eval", help="Run 54-task regression eval suite with OTel GenAI tracing (Challenge 13).")
+    ev_p.add_argument("--trials", type=int, default=3)
+    ev_p.add_argument("--prompt-variant", choices=["good", "bad"], default="good")
+    ev_p.add_argument("--min-pass-rate", type=float, default=0.85)
+    ev_p.add_argument("--traces-dir", type=Path, default=DEFAULT_TRACES_DIR)
+    ev_p.add_argument("--model", help="Override DESK_MODEL.")
+    ev_p.add_argument("--provider", help="Override DESK_PROVIDER.")
     return parser
 
 
@@ -449,6 +458,19 @@ def handle_audit(args: argparse.Namespace) -> int:
     return 0
 
 
+def handle_eval(args: argparse.Namespace) -> int:
+    cfg = DeskConfig.from_env(provider=args.provider, model=args.model)
+    report = run_eval_suite(
+        trials=args.trials,
+        prompt_variant=args.prompt_variant,
+        min_pass_rate=args.min_pass_rate,
+        traces_dir=args.traces_dir,
+        config=cfg,
+    )
+    print(json.dumps(report, indent=2))
+    return 0 if report["ci_passed"] else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -480,6 +502,8 @@ def main(argv: list[str] | None = None) -> int:
         return handle_workflow(args)
     if args.command == "audit":
         return handle_audit(args)
+    if args.command == "eval":
+        return handle_eval(args)
     parser.print_help()
     return 2
 

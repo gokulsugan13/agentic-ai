@@ -413,15 +413,23 @@ def _mock_advanced_answer(chunks: list[ScoredChunk], question: str) -> str:
     eff = top.chunk.metadata.get("effective_date", "")
 
     q_terms = set(_bm25_tokens(question)) - {
-        "what", "is", "the", "for", "and", "in", "of", "to", "a", "an", "are", "can", "how", "meridian", "policy"
+        "what", "is", "the", "for", "and", "in", "of", "to", "a", "an", "are", "can", "how", "meridian", "policy", "who", "does", "have"
     }
+    # Verify meaningful query term coverage across top chunks (prevents hallucinating on out-of-scope questions like "crypto wallet refund policy")
+    top_blob_tokens = set(_bm25_tokens(" ".join(sc.chunk.text for sc in chunks[:3])))
+    specific_terms = {t for t in q_terms if t not in {"policy", "refund", "refunds", "order", "orders", "meridian"}}
+    if specific_terms and len(specific_terms & top_blob_tokens) / len(specific_terms) < 0.4:
+        return "not in the documents"
+
     scored_lines: list[tuple[int, int, str]] = []
-    for c_idx, sc in enumerate(chunks[:3]):
+    for c_idx, sc in enumerate(chunks[:4]):
         for ln in sc.chunk.text.splitlines():
             ln_s = ln.strip()
             if not ln_s or ln_s.startswith("[Document:") or ln_s.startswith("## ") or ln_s.startswith("| :---"):
                 continue
             overlap = len(set(_bm25_tokens(ln_s)) & q_terms)
+            if "who" in question.lower() and "@" in ln_s:
+                overlap += 2
             if overlap > 0:
                 scored_lines.append((overlap, -c_idx, f"{ln_s} [{sc.chunk.chunk_id}]"))
 

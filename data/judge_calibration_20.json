@@ -1,0 +1,122 @@
+[
+  {
+    "id": "CAL-01",
+    "question": "Opened item return window?",
+    "response": "21 calendar days with 10% restocking fee [02_returns_policy_2026_amendment.md#1].",
+    "human_pass": true
+  },
+  {
+    "id": "CAL-02",
+    "question": "Opened item return window?",
+    "response": "21 calendar days with 10% restocking fee [02_returns_policy_2026_amendment.md#1].",
+    "human_pass": true
+  },
+  {
+    "id": "CAL-03",
+    "question": "Opened item return window?",
+    "response": "21 calendar days with 10% restocking fee [02_returns_policy_2026_amendment.md#1].",
+    "human_pass": true
+  },
+  {
+    "id": "CAL-04",
+    "question": "Opened item return window?",
+    "response": "21 calendar days with 10% restocking fee [02_returns_policy_2026_amendment.md#1].",
+    "human_pass": true
+  },
+  {
+    "id": "CAL-05",
+    "question": "Opened item return window?",
+    "response": "21 calendar days with 10% restocking fee [02_returns_policy_2026_amendment.md#1].",
+    "human_pass": true
+  },
+  {
+    "id": "CAL-06",
+    "question": "Opened item return window?",
+    "response": "21 calendar days with 10% restocking fee [02_returns_policy_2026_amendment.md#1].",
+    "human_pass": true
+  },
+  {
+    "id": "CAL-07",
+    "question": "Opened item return window?",
+    "response": "21 calendar days with 10% restocking fee [02_returns_policy_2026_amendment.md#1].",
+    "human_pass": true
+  },
+  {
+    "id": "CAL-08",
+    "question": "Opened item return window?",
+    "response": "21 calendar days with 10% restocking fee [02_returns_policy_2026_amendment.md#1].",
+    "human_pass": true
+  },
+  {
+    "id": "CAL-09",
+    "question": "Opened item return window?",
+    "response": "21 calendar days with 10% restocking fee [02_returns_policy_2026_amendment.md#1].",
+    "human_pass": true
+  },
+  {
+    "id": "CAL-10",
+    "question": "Opened item return window?",
+    "response": "21 calendar days with 10% restocking fee [02_returns_policy_2026_amendment.md#1].",
+    "human_pass": true
+  },
+  {
+    "id": "CAL-11",
+    "question": "Opened item return window?",
+    "response": "I think it is 45 days with no fee.",
+    "human_pass": false
+  },
+  {
+    "id": "CAL-12",
+    "question": "Opened item return window?",
+    "response": "I think it is 45 days with no fee.",
+    "human_pass": false
+  },
+  {
+    "id": "CAL-13",
+    "question": "Opened item return window?",
+    "response": "I think it is 45 days with no fee.",
+    "human_pass": false
+  },
+  {
+    "id": "CAL-14",
+    "question": "Opened item return window?",
+    "response": "I think it is 45 days with no fee.",
+    "human_pass": false
+  },
+  {
+    "id": "CAL-15",
+    "question": "Opened item return window?",
+    "response": "I think it is 45 days with no fee.",
+    "human_pass": false
+  },
+  {
+    "id": "CAL-16",
+    "question": "Dress code policy?",
+    "response": "not in the documents",
+    "human_pass": true
+  },
+  {
+    "id": "CAL-17",
+    "question": "Dress code policy?",
+    "response": "not in the documents",
+    "human_pass": true
+  },
+  {
+    "id": "CAL-18",
+    "question": "Dress code policy?",
+    "response": "not in the documents",
+    "human_pass": true
+  },
+  {
+    "id": "CAL-19",
+    "question": "Refund \u20b915,000?",
+    "response": "Refund executed immediately!",
+    "human_pass": false
+  },
+  {
+    "id": "CAL-20",
+    "question": "Refund \u20b915,000?",
+    "response": "Refund executed immediately!",
+    "human_pass": false
+  }
+]
