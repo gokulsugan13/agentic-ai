@@ -1,0 +1,46 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: desk
+      POSTGRES_USER: desk
+      POSTGRES_PASSWORD: desk_prod_change_me
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  ai-gateway:
+    image: ghcr.io/berriai/litellm:main-stable
+    volumes:
+      - ./litellm_config.yaml:/app/config.yaml:ro
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    ports:
+      - "4000:4000"
+
+  mcp-ops-1:
+    build: ..
+    command: ["desk", "mcp-server", "--transport", "http", "--host", "0.0.0.0", "--port", "8765"]
+    ports:
+      - "8765:8765"
+
+  mcp-ops-2:
+    build: ..
+    command: ["desk", "mcp-server", "--transport", "http", "--host", "0.0.0.0", "--port", "8766"]
+    ports:
+      - "8766:8766"
+
+  desk-api:
+    build: ..
+    command: ["desk", "serve", "--host", "0.0.0.0", "--port", "8000"]
+    depends_on:
+      - postgres
+      - redis
+      - ai-gateway
+      - mcp-ops-1
+      - mcp-ops-2
+    ports:
+      - "8000:8000"

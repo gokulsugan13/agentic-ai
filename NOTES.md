@@ -227,3 +227,20 @@ This file records the **Break it** experiments, measurements, and observations a
   1. **Single-user laptop bottleneck**: Desk lacks multi-user concurrency (50 simultaneous sessions), per-tenant isolation across RAG & memory, multi-provider gateway failover, async background job queues, per-tenant cost attribution, and canary/rollback release management. (Motivates Challenge 15: Capstone — Desk in Production.)
 
 ---
+
+## Challenge 15: Capstone — Desk in Production (`tag: ch15`)
+- **Implementation**:
+  - `src/desk/service/app.py`: `DeskProductionService` (`desk serve`) exposing SSE streaming chat (`POST /v1/chat/stream`), background jobs (`POST /v1/jobs`, `GET /v1/jobs/{id}`, `GET /v1/jobs/{id}/events`), approval webhooks (`POST /v1/webhooks/approvals/{run_id}`), per-tenant cost/metrics endpoints, feedback loop (`POST /v1/feedback`), and Stretch `/admin` UI.
+  - `src/desk/service/tenant.py`: Bearer `IdentityContext` propagation + strict per-tenant SQLite partitioning (`TenantIsolatedVectorStore` and `TenantIsolatedMemoryStore`).
+  - `src/desk/service/gateway.py`: Custom thin `AIGateway` (Stretch) handling model routing (`gpt-4o-mini` for `classify`/`extract` vs `gpt-4o` for `plan`), `primary -> fallback` failover, retries, rate limits, per-tenant budgets, caching, guardrails, and `usage_ledger` cost attribution.
+  - `src/desk/service/jobs.py`: Durable checkpointed `DurableJobQueue` with per-job sandboxes and `requeue_orphaned_jobs` recovery.
+  - `src/desk/service/release.py` & `scripts/deploy.sh`: One-command deploy with Ch 13 eval gate, Ch 14 red-team gate, canary split, and 1-step `rollback()`.
+  - `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md`, `deploy/docker-compose.yml`, `deploy/litellm_config.yaml`.
+- **Verification**:
+  - `unittest discover`: **62/62 tests passed** across all 15 challenges (`test_ch01`..`test_ch15`).
+  - Load test (50 concurrent SSE sessions): `50/50` HTTP 200 responses, `p95 < 500ms`.
+  - Chaos tests: Primary provider outage failed over to `fallback` with zero user-visible errors; worker crash mid-job at step 3 resumed cleanly from checkpoint step 2 via worker 2.
+  - Tenant isolation: Tenant A queries cannot retrieve Tenant B's vectors, memories, or jobs.
+  - One-command deploy (`./scripts/deploy.sh`): Promoted `v1.1.0` (`pass_rate=0.9815`) and blocked `DESK_PROMPT_VARIANT=bad`.
+
+---

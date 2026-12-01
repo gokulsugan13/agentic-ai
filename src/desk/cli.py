@@ -27,6 +27,7 @@ from desk.evals import DEFAULT_TRACES_DIR, run_eval_suite
 from desk.harness import HarnessRuntime
 from desk.multiagent import AuditOrchestrator
 from desk.security import run_red_team_eval
+from desk.service import DeskProductionService
 from desk.workflows import DEFAULT_WORKFLOW_DB, DurableRefundWorkflow
 from desk.mcp import (
     FilesystemMCPServer,
@@ -206,6 +207,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     rt_p = sub.add_parser("redteam", help="Run 32-attack red-team suite before/after defences (Challenge 14).")
     rt_p.add_argument("--no-benign", action="store_true", help="Skip benign Ch 13 eval pass-rate check.")
+
+    srv_p = sub.add_parser("serve", help="Start multi-tenant production Desk HTTP/SSE service (Challenge 15).")
+    srv_p.add_argument("--host", default="127.0.0.1")
+    srv_p.add_argument("--port", type=int, default=8000)
+    srv_p.add_argument("--work-dir", type=Path, default=Path.cwd() / ".desk" / "service")
     return parser
 
 
@@ -483,6 +489,16 @@ def handle_redteam(args: argparse.Namespace) -> int:
     return 0 if report["after_defences"]["successful_attacks"] == 0 else 1
 
 
+def handle_serve(args: argparse.Namespace) -> int:
+    svc = DeskProductionService(work_dir=args.work_dir, host=args.host, port=args.port)
+    print(f"Serving Desk Production API at {svc.base_url} (SSE: /v1/chat/stream, Admin: /admin) — Ctrl+C to stop", flush=True)
+    try:
+        svc._httpd.serve_forever()
+    except KeyboardInterrupt:
+        svc.stop()
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -518,6 +534,8 @@ def main(argv: list[str] | None = None) -> int:
         return handle_eval(args)
     if args.command == "redteam":
         return handle_redteam(args)
+    if args.command == "serve":
+        return handle_serve(args)
     parser.print_help()
     return 2
 
