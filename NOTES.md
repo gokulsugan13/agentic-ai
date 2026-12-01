@@ -92,3 +92,17 @@ This file records the **Break it** experiments, measurements, and observations a
   3. **Read-only limitation**: `"Cancel that order."` cannot act on any system. (Motivates Challenge 6: Tool Calling.)
 
 ---
+
+## Challenge 6: Tool Calling (`tag: ch06`)
+- **Implementation**:
+  - `src/desk/tools/safe_eval.py`: Pure-Python AST arithmetic evaluator (`safe_calculate`) blocking imports, attribute access, and unsafe AST nodes.
+  - `src/desk/tools/registry.py`: `ToolRegistry` with JSON-schema validation, call logging, and tools: `get_order`, `search_orders`, `search_catalog`, `check_stock`, `calculate`, and `search_policies` (wrapping Ch 5 `AdvancedRAGStore`).
+  - `src/desk/llm/client.py` & `src/desk/tool_runner.py`: Single-round tool-calling loop supporting parallel multi-tool calls in one turn and structured error return payloads.
+  - `src/desk/cli.py`: Added `desk tool-ask "question" --debug`.
+- **Verification**:
+  - `unittest discover`: 29/29 tests passed.
+  - `MS-10422` fetched live from `orders.db` (`shipped`, `BlueDart Freight`, `₹32580.00`); `340 * 1875 * (1 - 0.12)` computed via `calculate` (`₹561000.00`); unknown `MS-99999` returned graceful error without crashing.
+- **Break it results**:
+  1. **Single-round ceiling on multi-step Apex task**: `desk tool-ask "For every Apex Industries order delayed more than 5 days..."` completed round 1 (`search_orders`) and hit `[Single-round limit reached]` when round 2 requested `check_stock` for the 5 discovered SKUs — proving the need for an autonomous multi-step loop. (Motivates Challenge 7.)
+
+---

@@ -21,6 +21,8 @@ from desk.rag import (
     ingest_policies,
     run_rag_ablation,
 )
+from desk.tool_runner import run_single_tool_round
+from desk.tools import ToolRegistry
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -111,6 +113,12 @@ def build_parser() -> argparse.ArgumentParser:
     eval_ext_p.add_argument("--model", help="Override DESK_MODEL.")
     eval_ext_p.add_argument("--provider", help="Override DESK_PROVIDER.")
     eval_ext_p.add_argument("--compare-models", nargs=2, metavar=("SMALL_MODEL", "LARGE_MODEL"))
+
+    tool_p = sub.add_parser("tool-ask", help="Single-round tool calling (Challenge 6).")
+    tool_p.add_argument("question", help="Question requiring live DB/catalog/calculator/policy tools.")
+    tool_p.add_argument("--model", help="Override DESK_MODEL.")
+    tool_p.add_argument("--provider", help="Override DESK_PROVIDER.")
+    tool_p.add_argument("--debug", action="store_true", help="Print tool call log.")
     return parser
 
 
@@ -241,6 +249,19 @@ def handle_eval_extract(args: argparse.Namespace) -> int:
     return 0
 
 
+def handle_tool_ask(args: argparse.Namespace) -> int:
+    cfg = DeskConfig.from_env(provider=args.provider, model=args.model)
+    registry = ToolRegistry(config=cfg)
+    res = run_single_tool_round(args.question, registry, config=cfg)
+    if args.debug:
+        print("--- Tool Calls ---")
+        for rec in res.tool_calls:
+            print(f"{rec.tool}({rec.arguments}) ok={rec.ok} ({rec.duration_ms:.1f}ms)")
+        print("------------------")
+    print(res.answer)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -256,6 +277,8 @@ def main(argv: list[str] | None = None) -> int:
         return handle_extract(args)
     if args.command == "eval-extract":
         return handle_eval_extract(args)
+    if args.command == "tool-ask":
+        return handle_tool_ask(args)
     parser.print_help()
     return 2
 

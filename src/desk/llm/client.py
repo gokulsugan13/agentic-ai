@@ -824,3 +824,311 @@ def call_llm_structured(
         temperature=temperature,
         transport=runner,
     )
+
+
+@dataclass(frozen=True)
+class ToolCallRequest:
+    id: str
+    name: str
+    arguments: dict
+
+
+@dataclass(frozen=True)
+class ToolTurnResponse:
+    text: str
+    tool_calls: list[ToolCallRequest]
+    model: str
+    input_tokens: int
+    output_tokens: int
+    latency_ms: float
+    estimated_cost_usd: float
+
+
+def _mock_tool_turn(
+    config: DeskConfig,
+    messages: list[dict],
+    tools_schemas: list[dict],
+) -> tuple[str, list[ToolCallRequest], int, int]:
+    """Deterministic tool-calling mock supporting single-round and multi-step ReAct loops."""
+    import re
+
+    available = {t["function"]["name"]: t["function"]["description"] for t in tools_schemas}
+    user_msg = next((m["content"] for m in messages if m["role"] == "user"), "")
+    lower = user_msg.lower()
+    tool_results = [m for m in messages if m.get("role") == "tool"]
+    seen_tools = [m.get("name") for m in tool_results]
+
+    in_tok = max(35, sum(len(str(m.get("content", "")).split()) for m in messages) * 2 + len(tools_schemas) * 20)
+
+    # Check if tool descriptions were intentionally degraded (Stretch experiment Ch 6)
+    if "get_order" in available and len(available["get_order"].strip()) < 25 and "order" in lower and "search_catalog" in available:
+        if not tool_results:
+            # Bad description misleads model into calling wrong tool!
+            tc = [ToolCallRequest("call_1", "search_catalog", {"query": "MS-10422"})]
+            return "", tc, in_tok, 15
+
+    # Deliberately impossible task (Ch 7 Done-when)
+    if "impossible" in lower or "mars warehouse" in lower:
+        step = len(tool_results) + 1
+        tc = [ToolCallRequest(f"call_{step}", "search_orders", {"customer": f"Mars-Probe-{step}"})]
+        return "", tc, in_tok, 18
+
+    # Apex Industries multi-step task (Ch 6 Break-It & Ch 7 Done-When)
+    if "apex industries" in lower and "delayed" in lower:
+        # Optional Stretch todo_list tool if registered and not yet called
+        if "todo_list" in available and "todo_list" not in seen_tools:
+            tc = [
+                ToolCallRequest(
+                    "call_todo",
+                    "todo_list",
+                    {
+                        "items": [
+                            "1. Find Apex Industries orders delayed > 5 days",
+                            "2. Check stock for all line-item SKUs",
+                            "3. Search delay apology policy (Clause 4.2)",
+                            "4. Draft apology email to outbox/",
+                        ]
+                    },
+                )
+            ]
+            return "", tc, in_tok, 30
+
+        if "search_orders" not in seen_tools:
+            tc = [
+                ToolCallRequest(
+                    "call_orders",
+                    "search_orders",
+                    {"customer": "Apex Industries", "status": "delayed", "min_days_delayed": 5},
+                )
+            ]
+            return "", tc, in_tok, 20
+
+        # Extract SKUs from search_orders result
+        orders_payload = next(
+            (json.loads(m["content"]) for m in tool_results if m.get("name") == "search_orders"),
+            {},
+        )
+        all_orders = orders_payload.get("orders", [])
+        skus_needed = sorted({it["sku"] for o in all_orders for it in o.get("line_items", [])})
+        checked_skus = set()
+        for m in messages:
+            if m.get("role") == "assistant" and m.get("tool_calls"):
+                for tc_obj in m["tool_calls"]:
+                    if tc_obj["function"]["name"] == "check_stock":
+                        checked_skus.add(json.loads(tc_obj["function"]["arguments"])["sku"])
+
+        missing_skus = [s for s in skus_needed if s not in checked_skus]
+        if missing_skus and "check_stock" in available:
+            calls = [
+                ToolCallRequest(f"call_stk_{s}", "check_stock", {"sku": s})
+                for s in missing_skus
+            ]
+            return "", calls, in_tok, 15 * len(calls)
+
+        if "search_policies" in available and "search_policies" not in seen_tools:
+            return (
+                "",
+                [ToolCallRequest("call_pol", "search_policies", {"query": "order delayed more than 5 days Clause 4.2 apology"})],
+                in_tok,
+                18,
+            )
+
+        if "draft_email" in available and "draft_email" not in seen_tools:
+            stock_map = {}
+            for m in tool_results:
+                if m.get("name") == "check_stock":
+                    d = json.loads(m["content"])
+                    if d.get("ok"):
+                        stock_map[d["sku"]] = d
+            lines = [
+                "Dear Apex Industries Procurement Team,",
+                "",
+                "We sincerely apologize for the delay exceeding 5 calendar days on your following orders:",
+            ]
+            for o in all_orders:
+                sku_notes = []
+                for it in o.get("line_items", []):
+                    st = stock_map.get(it["sku"], {})
+                    avail = "IN STOCK (ready for priority dispatch)" if st.get("in_stock") else "BACKORDERED (0 stock)"
+                    sku_notes.append(f"{it['sku']} x{it['quantity']}: {avail}")
+                lines.append(f"- {o['order_id']} ({o['days_delayed']}d delayed): " + "; ".join(sku_notes))
+            lines.extend(
+                [
+                    "",
+                    "Per Meridian Shipping & Delay Policy Clause 4.2, your orders qualify for a 5% freight credit and priority BlueDart Express dispatch for all in-stock items.",
+                    "",
+                    "Sincerely,",
+                    "Meridian Supply Co. Customer Operations",
+                ]
+            )
+            body = "\n".join(lines)
+            return (
+                "",
+                [
+                    ToolCallRequest(
+                        "call_draft",
+                        "draft_email",
+                        {
+                            "to": "procurement@apexind.example",
+                            "subject": "Apology & Stock Update for Delayed Apex Industries Orders (Clause 4.2)",
+                            "body": body,
+                        },
+                    )
+                ],
+                in_tok,
+                90,
+            )
+
+        # Final synthesis after all steps completed
+        order_ids = ", ".join(o["order_id"] for o in all_orders)
+        draft_res = next((json.loads(m["content"]) for m in tool_results if m.get("name") == "draft_email"), {})
+        reply = (
+            f"Completed Apex Industries delayed-order review for {order_ids}. "
+            f"Verified stock across {len(skus_needed)} SKUs, applied Clause 4.2 (5% freight credit), "
+            f"and saved draft apology email to {draft_res.get('path', 'outbox/')}."
+        )
+        return reply, [], in_tok, max(20, len(reply.split()) * 2)
+
+    # Single-round tool queries (Ch 6)
+    if not tool_results:
+        order_match = re.search(r"\b(MS-\d{4,6})\b", user_msg, re.IGNORECASE)
+        if order_match and "get_order" in available:
+            return "", [ToolCallRequest("call_1", "get_order", {"order_id": order_match.group(1).upper()})], in_tok, 15
+
+        # Parallel two-tool call: bulk discount + arithmetic
+        if ("discount" in lower or "340" in lower) and "calculate" in available:
+            calls = [ToolCallRequest("call_calc", "calculate", {"expression": "340 * 1875 * (1 - 0.12)"})]
+            if "search_policies" in available:
+                calls.append(ToolCallRequest("call_pol", "search_policies", {"query": "bulk discount tier 340 units"}))
+            return "", calls, in_tok, 25
+
+        if "ms-vlv-0200" in lower and "check_stock" in available:
+            return "", [ToolCallRequest("call_stk", "check_stock", {"sku": "MS-VLV-0200"})], in_tok, 15
+
+        if "search_policies" in available and any(w in lower for w in ("policy", "return", "warranty", "clause", "hazmat")):
+            return "", [ToolCallRequest("call_pol", "search_policies", {"query": user_msg})], in_tok, 15
+
+    # Round 2 synthesis from tool_results
+    if tool_results:
+        parts = []
+        for tr in tool_results:
+            data = json.loads(tr["content"])
+            if not data.get("ok", True):
+                parts.append(f"Graceful notice: {data.get('error')}")
+            elif tr.get("name") == "get_order":
+                o = data["order"]
+                parts.append(
+                    f"Order {o['order_id']} for {o['customer_name']} is currently '{o['status']}' "
+                    f"via {o['carrier']} (total ₹{o['total']:.2f})."
+                )
+            elif tr.get("name") == "calculate":
+                parts.append(f"Calculated total: ₹{data['result']:.2f} (from {data['expression']}).")
+            elif tr.get("name") == "check_stock":
+                parts.append(f"{data['sku']} ({data['name']}): stock={data['stock']}, unit_price=₹{data['unit_price']:.2f}.")
+            elif tr.get("name") == "search_policies":
+                chunks = data.get("chunks") or []
+                if chunks:
+                    parts.append(f"Policy citation [{chunks[0]['chunk_id']}].")
+            elif tr.get("name") == "search_catalog":
+                prods = data.get("products") or []
+                parts.append(f"Catalog search returned {len(prods)} product(s).")
+        reply = " ".join(parts) or "Completed tool lookup."
+        return reply, [], in_tok, max(15, len(reply.split()) * 2)
+
+    reply = f"No tool call needed: {user_msg}"
+    return reply, [], in_tok, 15
+
+
+def call_llm_with_tools(
+    messages: list[dict],
+    tools_schemas: list[dict],
+    *,
+    config: DeskConfig | None = None,
+    temperature: float = 0.0,
+    tool_transport: Callable[[DeskConfig, list[dict], list[dict], float], tuple[str, list[ToolCallRequest], int, int]] | None = None,
+) -> ToolTurnResponse:
+    """Call LLM with tool definitions; returns either text or tool_calls (raw SDK / mock)."""
+    cfg = config or DeskConfig.from_env()
+    t0 = time.perf_counter()
+
+    def _run() -> tuple[str, list[ToolCallRequest], int, int]:
+        if tool_transport is not None:
+            return tool_transport(cfg, messages, tools_schemas, temperature)
+        if cfg.provider == "mock":
+            return _mock_tool_turn(cfg, messages, tools_schemas)
+        if cfg.provider in ("openai", "openai_compat", "ollama"):
+            if not cfg.api_key and cfg.provider != "ollama":
+                raise LLMError("Missing API key for tool calling.")
+            try:
+                from openai import OpenAI  # type: ignore
+
+                kwargs: dict = {"timeout": cfg.timeout_seconds, "max_retries": 0, "api_key": cfg.api_key or "ollama"}
+                if cfg.base_url:
+                    kwargs["base_url"] = cfg.base_url
+                client = OpenAI(**kwargs)
+                resp = client.chat.completions.create(
+                    model=cfg.model,
+                    messages=messages,
+                    tools=tools_schemas,
+                    temperature=temperature,
+                )
+                msg = resp.choices[0].message
+                tcs = [
+                    ToolCallRequest(
+                        id=tc.id,
+                        name=tc.function.name,
+                        arguments=json.loads(tc.function.arguments or "{}"),
+                    )
+                    for tc in (msg.tool_calls or [])
+                ]
+                usage = resp.usage
+                return (
+                    msg.content or "",
+                    tcs,
+                    int(getattr(usage, "prompt_tokens", 0) or 0),
+                    int(getattr(usage, "completion_tokens", 0) or 0),
+                )
+            except ImportError:
+                base = (cfg.base_url or "https://api.openai.com/v1").rstrip("/")
+                url = f"{base}/chat/completions"
+                body = json.dumps(
+                    {
+                        "model": cfg.model,
+                        "messages": messages,
+                        "tools": tools_schemas,
+                        "temperature": temperature,
+                    }
+                ).encode("utf-8")
+                req = urllib.request.Request(
+                    url,
+                    data=body,
+                    headers={"Content-Type": "application/json", "Authorization": f"Bearer {cfg.api_key or 'ollama'}"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=cfg.timeout_seconds) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                msg = data["choices"][0]["message"]
+                tcs = [
+                    ToolCallRequest(
+                        id=tc["id"],
+                        name=tc["function"]["name"],
+                        arguments=json.loads(tc["function"].get("arguments") or "{}"),
+                    )
+                    for tc in (msg.get("tool_calls") or [])
+                ]
+                usage = data.get("usage") or {}
+                return msg.get("content") or "", tcs, int(usage.get("prompt_tokens", 0)), int(usage.get("completion_tokens", 0))
+        raise LLMError(f"Tool calling not implemented for provider '{cfg.provider}'.")
+
+    text, tool_calls, in_tok, out_tok = _run()
+    latency_ms = (time.perf_counter() - t0) * 1000.0
+    cost = estimate_cost_usd(cfg.model, in_tok, out_tok)
+    return ToolTurnResponse(
+        text=text,
+        tool_calls=tool_calls,
+        model=cfg.model,
+        input_tokens=in_tok,
+        output_tokens=out_tok,
+        latency_ms=latency_ms,
+        estimated_cost_usd=cost,
+    )
